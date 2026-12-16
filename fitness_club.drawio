@@ -1,0 +1,192 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Фитнес-клуб" id="fit">
+    <mxGraphModel dx="1509" dy="863" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="680" pageHeight="830" background="#ffffff" math="0" shadow="0" adaptiveColors="none">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="bg" parent="1" style="rounded=0;fillColor=#ffffff;strokeColor=none;locked=1;movable=0;resizable=0;editable=0;connectable=0;" value="" vertex="1">
+          <mxGeometry height="830" width="680" as="geometry" />
+        </mxCell>
+        <mxCell id="User" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="User" vertex="1">
+          <mxGeometry height="124" width="170" x="255" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="User_m" parent="User" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="viewSchedule()&lt;br&gt;searchClasses()&lt;br&gt;filterClasses()&lt;br&gt;sortClasses()&lt;br&gt;viewTrainers()&lt;br&gt;viewClassDetails()" vertex="1">
+          <mxGeometry height="96" width="170" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Client" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Client" vertex="1">
+          <mxGeometry height="139" width="150" x="50" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="Client_m" parent="Client" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="login()&lt;br&gt;logout()&lt;br&gt;buyMembership()&lt;br&gt;bookClass()&lt;br&gt;cancelBooking()&lt;br&gt;openProfile()&lt;br&gt;addReview()" vertex="1">
+          <mxGeometry height="111" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Manager" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Manager" vertex="1">
+          <mxGeometry height="139" width="150" x="255" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="Manager_m" parent="Manager" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="login()&lt;br&gt;logout()&lt;br&gt;viewUserBookings()&lt;br&gt;markAttendance()" vertex="1">
+          <mxGeometry height="111" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Admin" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Admin" vertex="1">
+          <mxGeometry height="139" width="150" x="440" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="Admin_m" parent="Admin" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="login()&lt;br&gt;logout()&lt;br&gt;manageSchedule()&lt;br&gt;manageTrainers()&lt;br&gt;manageHalls()&lt;br&gt;manageMemberships()&lt;br&gt;manageBookings()" vertex="1">
+          <mxGeometry height="111" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="ClientMembership" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="ClientMembership" vertex="1">
+          <mxGeometry height="94" width="150" x="10" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="ClientMembership_m" parent="ClientMembership" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getRemaining()&lt;br&gt;deductVisit()&lt;br&gt;restoreVisit()&lt;br&gt;isActive()" vertex="1">
+          <mxGeometry height="66" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Booking" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Booking" vertex="1">
+          <mxGeometry height="94" width="150" x="255" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="Booking_m" parent="Booking" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="create()&lt;br&gt;cancel()&lt;br&gt;markVisited()&lt;br&gt;getStatus()" vertex="1">
+          <mxGeometry height="66" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Review" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Review" vertex="1">
+          <mxGeometry height="79" width="150" x="490" y="397.5" as="geometry" />
+        </mxCell>
+        <mxCell id="Review_m" parent="Review" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="add()&lt;br&gt;edit()&lt;br&gt;delete()" vertex="1">
+          <mxGeometry height="51" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Membership" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Membership" vertex="1">
+          <mxGeometry height="109" width="150" x="10" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="Membership_m" parent="Membership" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getPrice()&lt;br&gt;getVisitCount()&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="81" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="ClassSession" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="ClassSession" vertex="1">
+          <mxGeometry height="124" width="150" x="265" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="ClassSession_m" parent="ClassSession" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getDetails()&lt;br&gt;getFreeSeats()&lt;br&gt;isAvailable()&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="96" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Schedule" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Schedule" vertex="1">
+          <mxGeometry height="94" width="150" x="520" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="Schedule_m" parent="Schedule" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getSessions()&lt;br&gt;search()&lt;br&gt;filter()&lt;br&gt;sort()" vertex="1">
+          <mxGeometry height="66" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Trainer" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Trainer" vertex="1">
+          <mxGeometry height="94" width="150" x="95" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="Trainer_m" parent="Trainer" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getInfo()&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="66" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="Hall" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Hall" vertex="1">
+          <mxGeometry height="94" width="150" x="265" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="Hall_m" parent="Hall" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getInfo()&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="66" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="ClassType" parent="1" style="swimlane;startSize=26;fontStyle=1;collapsible=0;swimlaneFillColor=#ffffff;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="ClassType" vertex="1">
+          <mxGeometry height="94" width="150" x="435" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="ClassType_m" parent="ClassType" style="text;html=1;align=left;verticalAlign=top;spacingLeft=6;fontSize=11;fontColor=#000000;" value="getInfo()&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="66" width="150" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="Client" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;endArrow=block;endFill=0;endSize=12;" target="User">
+          <mxGeometry relative="1" x="0.004" as="geometry">
+            <Array as="points">
+              <mxPoint x="140" y="180" />
+              <mxPoint x="140" y="168" />
+              <mxPoint x="340" y="168" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="Manager" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;endArrow=block;endFill=0;endSize=12;" target="User">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="180" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="Admin" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;endArrow=block;endFill=0;endSize=12;" target="User">
+          <mxGeometry relative="1" x="-0.6742" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="180" />
+              <mxPoint x="520" y="168" />
+              <mxPoint x="340" y="168" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.1333;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="59.99500000000006" y="319" as="sourcePoint" />
+            <mxPoint x="75" y="390" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="Client" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="Booking">
+          <mxGeometry relative="1" x="0.0072" as="geometry">
+            <Array as="points">
+              <mxPoint x="125" y="359.5" />
+              <mxPoint x="270" y="359.5" />
+              <mxPoint x="270" y="390" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="Client" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.8667;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="Review">
+          <mxGeometry relative="1" x="0.0011" as="geometry">
+            <Array as="points">
+              <mxPoint x="180" y="340" />
+              <mxPoint x="310" y="340" />
+              <mxPoint x="310" y="360" />
+              <mxPoint x="520" y="360" />
+              <mxPoint x="520" y="397.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="ClientMembership" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="Membership">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="Booking" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.1667;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="ClassSession">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="290" y="484" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="Review" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.8333;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="ClassSession">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="476.5" />
+              <mxPoint x="500" y="512" />
+              <mxPoint x="390" y="512" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="ClassSession" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.2333;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="Trainer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="300" y="692" />
+              <mxPoint x="170" y="692" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="ClassSession" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="Hall">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="ClassSession" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;exitX=0.7667;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;endArrow=none;" target="ClassType">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="380" y="692" />
+              <mxPoint x="510" y="692" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tFaX2My9rCPmk-8UOvd5-6" edge="1" parent="1" style="endArrow=none;html=1;rounded=0;defaultLabelBackgroundColor=page;labelPadding=0 4;entryX=-0.016;entryY=0.348;entryDx=0;entryDy=0;entryPerimeter=0;" target="Booking_m" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="160" y="440" as="sourcePoint" />
+            <mxPoint x="230" y="440" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tFaX2My9rCPmk-8UOvd5-7" edge="1" parent="1" source="ClassSession_m" style="endArrow=none;html=1;rounded=0;defaultLabelBackgroundColor=page;labelPadding=0 4;entryX=0;entryY=0.75;entryDx=0;entryDy=0;exitX=1.012;exitY=0.439;exitDx=0;exitDy=0;exitPerimeter=0;" target="Schedule" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="415" y="612" as="sourcePoint" />
+            <mxPoint x="465" y="562" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
