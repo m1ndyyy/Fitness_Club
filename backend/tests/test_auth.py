@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.auth import require_roles
 from app.core.config import settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, decode_access_token, hash_password
 from app.schemas.auth import Role
 
 pytestmark = pytest.mark.anyio
@@ -82,7 +82,7 @@ async def test_bad_subject(client: httpx.AsyncClient, database: Engine, subject:
 
 async def test_tokens(client: httpx.AsyncClient) -> None:
     now = int(datetime.now(UTC).timestamp())
-    expired = jwt.encode({"iat": now - 60, "exp": now - 1, "sub": "1"},
+    expired = jwt.encode({**decode_access_token(create_access_token("1")), "iat": now - 60, "exp": now - 1},
                          settings.secret_key.get_secret_value(), algorithm="HS256")
     for headers in ({}, bearer("broken"), bearer(expired), {"Authorization": "Basic abc"}):
         result = await client.get(ME, headers=headers)
@@ -135,3 +135,20 @@ async def test_missing_user_table(client: httpx.AsyncClient, monkeypatch: pytest
     assert result.status_code == 503
     assert "SELECT" not in result.text
     engine.dispose()
+
+
+async def test_logout_one_session(client: httpx.AsyncClient, database: Engine) -> None:
+    data = {"email": "1@club.test", "password": PASSWORD}
+    first = (await client.post(LOGIN, json=data)).json()["access_token"]
+    second = (await client.post(LOGIN, json=data)).json()["access_token"]
+    assert first != second
+    logout = "/api/v1/auth/logout"
+    assert (await client.get(ME, headers=bearer(first))).status_code == 200
+    response = await client.post(logout, headers=bearer(first))
+    assert response.status_code == 204 and not response.content
+    assert (await client.get(ME, headers=bearer(first))).status_code == 401
+    assert (await client.get(ME, headers=bearer(second))).status_code == 200
+    for headers in [{}, bearer(first), bearer("broken")]:
+        result = await client.post(logout, headers=headers)
+        assert result.status_code == 401
+        assert result.headers["www-authenticate"] == "Bearer"

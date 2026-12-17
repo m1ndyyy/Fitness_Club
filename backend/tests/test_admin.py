@@ -153,3 +153,40 @@ async def test_invalid_changes(client: httpx.AsyncClient, session: dict) -> None
     assert duplicate.status_code == 409
     missing = await client.post(ROOT + "trainers", json={"user_id": 999}, headers=ADMIN)
     assert missing.status_code == 404
+
+
+async def test_dates_and_legacy_rows(client: httpx.AsyncClient, session: dict, db: Engine) -> None:
+    url = ROOT + "sessions"
+    bad = {"start_at": "9999-12-30T12:00:00"}
+    assert (await client.post(url, json=session | bad, headers=ADMIN)).status_code == 422
+    assert (await client.post(url, json=session, headers=ADMIN)).status_code == 201
+    assert (await client.patch(url + "/1", json=bad, headers=ADMIN)).status_code == 422
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE CLASS_SESSION SET start_at='9999-12-30 12:00:00'")
+    result = await client.get("/api/v1/sessions")
+    assert result.status_code == 200
+    assert result.json()["items"][0]["starts_at"].startswith("9999-12-30T12:00:00")
+
+
+async def test_booked_session_full_patch(client: httpx.AsyncClient, session: dict) -> None:
+    url = ROOT + "sessions"
+    assert (await client.post(url, json=session, headers=ADMIN)).status_code == 201
+    card = await buy(client)
+    data = {"user_id": 1, "session_id": 1, "client_membership_id": card}
+    assert (await client.post(ROOT + "bookings", json=data, headers=ADMIN)).status_code == 201
+    edited = session | {"title": "Новое название", "capacity": 4}
+    result = await client.patch(url + "/1", json=edited, headers=ADMIN)
+    assert result.status_code == 200
+    assert result.json()["title"] == edited["title"]
+    forbidden = edited | {"duration_min": 30}
+    assert (await client.patch(url + "/1", json=forbidden, headers=ADMIN)).status_code == 409
+
+
+async def test_club_offset(client: httpx.AsyncClient, session: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "club_utc_offset_minutes", 330)
+    result = await client.post(ROOT + "sessions", json=session, headers=ADMIN)
+    assert result.status_code == 201
+    public = await client.get("/api/v1/sessions/1")
+    assert public.json()["starts_at"] == session["start_at"] + "+05:30"

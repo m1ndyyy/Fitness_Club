@@ -45,7 +45,7 @@ class Session(Input):
     hall_id: Id
     type_id: Id
     title: str = Field(min_length=1, max_length=120)
-    start_at: NaiveDatetime = Field(description="Местное время клуба без смещения UTC")
+    start_at: NaiveDatetime = Field(lt=datetime(2100, 1, 1), description="Местное время клуба без смещения UTC")
     duration_min: int = Field(gt=0, le=1440)
     capacity: Id
 

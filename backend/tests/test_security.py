@@ -31,7 +31,8 @@ def test_access_token() -> None:
 
 def claims() -> dict[str, str | int]:
     now = int(time())
-    return {"sub": "42", "iat": now - 60, "exp": now + 60}
+    payload = decode_access_token(create_access_token("42"))
+    return {**payload, "iat": now - 60, "exp": now + 60}
 
 
 def test_expired_token() -> None:
@@ -53,10 +54,11 @@ def test_damaged_token() -> None:
         decode_access_token("damaged")
 
 
-@pytest.mark.parametrize("missing", ["sub", "iat", "exp"])
+@pytest.mark.parametrize("missing", ["sub", "iat", "exp", "jti", "iss"])
 def test_missing_claim(missing: str) -> None:
     payload = claims()
     del payload[missing]
     token = jwt.encode(payload, settings.secret_key.get_secret_value(), algorithm="HS256")
-    with pytest.raises(jwt.MissingRequiredClaimError):
+    with pytest.raises(jwt.MissingRequiredClaimError) as error:
         decode_access_token(token)
+    assert error.value.claim == missing

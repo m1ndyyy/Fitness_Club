@@ -7,6 +7,7 @@ from pydantic import PositiveInt
 from sqlalchemy import DateTime, column, func, select, table
 from sqlalchemy.engine import Engine
 
+from app.core.clock import club_zone
 from app.repositories.catalog import class_type, hall, trainer, users
 from app.schemas.schedule import SessionSummary
 
@@ -60,7 +61,7 @@ class SqlSchedule:
                 query = query.where(c.start_at < datetime.combine(day + timedelta(days=1), time.min))
         with self.engine.connect() as conn:
             return [
-                SessionRecord.model_validate(dict(row) | {"starts_at": row.starts_at.astimezone()})
+                SessionRecord.model_validate(dict(row) | {"starts_at": row.starts_at.replace(tzinfo=club_zone())})
                 for row in conn.execute(query).mappings()
             ]
 

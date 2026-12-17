@@ -1,7 +1,9 @@
 from datetime import date, datetime
-
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
+
+from app.core.clock import club_now
 
 Id = Annotated[int, Field(gt=0, le=2147483647)]
 
@@ -24,6 +26,19 @@ class ClientMembership(BaseModel):
     end_date: date
     remaining_visits: NonNegativeInt
     status: str
+
+
+    @model_validator(mode="after")
+    def current_status(self) -> "ClientMembership":
+        if self.status == "active":
+            today = club_now().date()
+            if today > self.end_date:
+                self.status = "expired"
+            elif today < self.start_date:
+                self.status = "pending"
+            elif self.remaining_visits == 0:
+                self.status = "exhausted"
+        return self
 
 
 class Booking(BaseModel):

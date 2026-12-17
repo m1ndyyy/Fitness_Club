@@ -99,3 +99,45 @@ async def test_cancel_rollback(client: httpx.AsyncClient, db: Engine) -> None:
     assert (await client.delete(BOOK + "/1", headers=auth(1))).status_code == 503
     assert await balance(client) == 1
     assert (await client.get(BOOK, headers=auth(1))).json()[0]["status"] == "booked"
+
+
+@pytest.mark.parametrize(("change", "expected"), [
+    ("start_date='2000-01-01', end_date='2000-01-02'", "expired"),
+    ("remaining_visits=0", "exhausted"),
+    ("start_date='2099-01-01', end_date='2099-01-02'", "pending"),
+    ("status='blocked', remaining_visits=0", "blocked"),
+])
+async def test_card_status(client: httpx.AsyncClient, db: Engine, change: str, expected: str) -> None:
+    card = await buy(client)
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE CLIENT_MEMBERSHIP SET " + change)
+    response = await client.get(CARDS, headers=auth(1))
+    assert response.json()[0]["status"] == expected
+    assert (await reserve(client, card)).status_code == 409
+
+
+@pytest.mark.parametrize("key", [None, "purchase-one"])
+async def test_purchase_retries(client: httpx.AsyncClient, db: Engine, key: str | None) -> None:
+    headers = auth(1)
+    if key:
+        headers["Idempotency-Key"] = key
+    body = {"membership_id": 1}
+    pair = await asyncio.gather(*(client.post(CARDS, headers=headers, json=body) for _ in range(2)))
+    assert [r.status_code for r in pair] == [201, 201]
+    assert pair[0].json() == pair[1].json()
+    assert len((await client.get(CARDS, headers=auth(1))).json()) == 1
+    if key:
+        conflict = await client.post(CARDS, headers=headers, json={"membership_id": 2})
+        assert conflict.status_code == 409
+        other = await client.post(CARDS, headers=auth(2) | {"Idempotency-Key": key}, json=body)
+        assert other.json()["client_membership_id"] != pair[0].json()["client_membership_id"]
+    headers["Idempotency-Key"] = "purchase-two"
+    assert (await client.post(CARDS, headers=headers, json=body)).status_code == 201
+    assert len((await client.get(CARDS, headers=auth(1))).json()) == 2
+
+
+async def test_retry_timeout(client: httpx.AsyncClient, db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.bookings.monotonic", lambda: 10)
+    original = await buy(client)
+    monkeypatch.setattr("app.services.bookings.monotonic", lambda: 16)
+    assert await buy(client) != original

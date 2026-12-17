@@ -1,9 +1,8 @@
-from datetime import datetime
-
 from fastapi import HTTPException
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
+from app.core.clock import club_now
 from app.repositories import attendance as repo
 from app.repositories.bookings import transaction
 from app.schemas.attendance import ManagerBooking, Review, ReviewInput, ReviewPatch
@@ -20,7 +19,7 @@ def mark(engine: Engine, key: int) -> ManagerBooking:
             raise HTTPException(409, "Запись изменилась")
         if booking.status == "visited" and booking.attendance_marked:
             return ManagerBooking.model_validate(booking)
-        if session.start_at > datetime.now():
+        if session.start_at > club_now():
             raise HTTPException(409, "Занятие ещё не началось")
         if not repo.mark_visited(db, key):
             raise HTTPException(409, "Посещение нельзя отметить")
@@ -39,7 +38,7 @@ def add_review(engine: Engine, owner: int, key: int, data: ReviewInput) -> Revie
                 raise HTTPException(409, "Сначала менеджер должен подтвердить посещение")
             if repo.already_reviewed(db, reviews, key):
                 raise duplicate
-            row = db.insert(reviews, dict(booking_id=key, created_at=datetime.now(), **data.model_dump()))
+            row = db.insert(reviews, dict(booking_id=key, created_at=club_now(), **data.model_dump()))
             return Review.model_validate(row)
     except IntegrityError:
         with transaction(engine, write=False) as db:

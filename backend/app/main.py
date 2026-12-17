@@ -1,10 +1,10 @@
-from fastapi import FastAPI, Request
-from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException
 
+from app.api.errors import ErrorResponse, InvalidRequest, SafeErrors, http_error, validation_error
 from app.api.router import router
-from app.api.routes.auth import login
 from app.core.config import settings
 
 app = FastAPI(
@@ -13,12 +13,18 @@ app = FastAPI(
     description="REST API фитнес-клуба. Для проверки доступности используйте /api/v1/health.",
     debug=settings.debug,
 )
-app.include_router(router)
-
-
-@app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exc: RequestValidationError) -> Response:
-    # При отсутствии поля FastAPI может включить в ошибку всё тело с паролем.
-    if request.scope.get("endpoint") is login:
-        return JSONResponse(status_code=422, content={"detail": "Проверьте почту и пароль"})
-    return await request_validation_exception_handler(request, exc)
+app.add_exception_handler(HTTPException, http_error)
+app.add_exception_handler(RequestValidationError, validation_error)
+app.add_middleware(SafeErrors)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[str(url).rstrip("/") for url in settings.cors_origins],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    expose_headers=["WWW-Authenticate", "Allow"],
+)
+app.include_router(router, responses={
+    422: {"model": InvalidRequest, "description": "Ошибка входных данных"},
+    500: {"model": ErrorResponse, "description": "Внутренняя ошибка сервера"},
+})

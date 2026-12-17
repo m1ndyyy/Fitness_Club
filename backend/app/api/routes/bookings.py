@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -34,8 +34,13 @@ Database = Annotated[Engine, Depends(database)]
 
 
 @router.post("/memberships", status_code=201, summary="Оформить абонемент без онлайн-оплаты")
-def purchase(data: Purchase, client: Client, engine: Database) -> ClientMembership:
-    return bookings.purchase(engine, client.user_id, data.membership_id)
+def purchase(
+    data: Purchase, client: Client, engine: Database,
+    idempotency_key: Annotated[str | None, Header(
+        pattern=r"^[a-zA-Z0-9._:-]{1,128}$", description="Уникальный ключ одной операции покупки"
+    )] = None,
+) -> ClientMembership:
+    return bookings.purchase(engine, client.user_id, data.membership_id, idempotency_key)
 
 
 @router.get("/memberships", summary="Мои абонементы")
