@@ -1,71 +1,12 @@
 import asyncio
-from collections.abc import Iterator
-from datetime import datetime, timedelta
-from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
-from app.core.security import create_access_token
-from app.repositories.bookings import tables
+from tests.booking_helpers import BOOK, CARDS, auth, balance, buy, reserve
 
 pytestmark = pytest.mark.anyio
-CARDS = "/api/v1/me/memberships"
-BOOK = "/api/v1/me/bookings"
-
-
-def auth(user: int) -> dict[str, str]:
-    return {"Authorization": "Bearer " + create_access_token(str(user))}
-
-
-@pytest.fixture
-def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
-    engine = create_engine("sqlite:///" + (tmp_path / "test.db").as_posix())
-    with engine.begin() as conn:
-        conn.exec_driver_sql("""CREATE TABLE "USER" (user_id INTEGER PRIMARY KEY, name TEXT,
-            email TEXT, phone TEXT, role TEXT, created_at DATETIME)""")
-        for i, role in enumerate(["Client", "Client", "Admin", "Manager"], 1):
-            conn.exec_driver_sql("""INSERT INTO "USER" VALUES (?, 'Имя', 'a@b.ru', NULL,
-                                  ?, '2026-01-01 10:00:00')""", (i, role))
-        conn.exec_driver_sql("""CREATE TABLE MEMBERSHIP (membership_id INTEGER PRIMARY KEY,
-            duration_days INT, visit_count INT)""")
-        conn.exec_driver_sql("INSERT INTO MEMBERSHIP VALUES (1, 10, 2)")
-        conn.exec_driver_sql("""CREATE TABLE CLIENT_MEMBERSHIP (client_membership_id INTEGER PRIMARY KEY,
-            membership_id INT, user_id INT, start_date DATE, end_date DATE, remaining_visits INT, status TEXT)""")
-        conn.exec_driver_sql("""CREATE TABLE CLASS_SESSION (session_id INTEGER PRIMARY KEY,
-            capacity INT, start_at DATETIME)""")
-        for i, days in enumerate([1, 2, -1, 12], 1):
-            start = datetime.now() + timedelta(days=days)
-            conn.exec_driver_sql("INSERT INTO CLASS_SESSION VALUES (?, ?, ?)",
-                                 (i, 1 if i == 1 else 3, start.isoformat(" ")))
-        conn.exec_driver_sql("""CREATE TABLE BOOKING (booking_id INTEGER PRIMARY KEY, user_id INT,
-            session_id INT, client_membership_id INT, booking_date DATETIME, status TEXT,
-            attendance_marked BOOLEAN)""")
-    monkeypatch.setattr("app.api.auth.get_engine", lambda: engine)
-    monkeypatch.setattr("app.api.routes.bookings.get_engine", lambda: engine)
-    yield engine
-    tables.cache_clear()
-    engine.dispose()
-
-
-async def buy(client: httpx.AsyncClient, user: int = 1) -> int:
-    result = await client.post(CARDS, headers=auth(user), json={"membership_id": 1})
-    assert result.status_code == 201
-    data = result.json()
-    assert data["remaining_visits"] == 2
-    assert (datetime.fromisoformat(data["end_date"]) - datetime.fromisoformat(data["start_date"])).days == 9
-    return data["client_membership_id"]
-
-
-async def reserve(client: httpx.AsyncClient, card: int, user: int = 1, session: int = 1) -> httpx.Response:
-    return await client.post(BOOK, headers=auth(user),
-                             json={"client_membership_id": card, "session_id": session})
-
-
-async def balance(client: httpx.AsyncClient, user: int = 1) -> int:
-    return (await client.get(CARDS, headers=auth(user))).json()[0]["remaining_visits"]
 
 
 async def test_cycle(client: httpx.AsyncClient, db: Engine) -> None:
