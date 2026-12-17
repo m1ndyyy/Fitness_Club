@@ -1,0 +1,10 @@
+fastapi==0.168.2
+uvicorn==0.58.0
+SQLAlchemy==2.0.59
+pydantic==2.14.4
+pydantic-settings==2.16.4
+PyJWT==2.15.1
+pwdlib[argon2]==0.4.2
+pytest==9.2.0
+httpx==0.28.1
+anyio==4.16.0
