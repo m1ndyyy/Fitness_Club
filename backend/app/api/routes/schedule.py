@@ -1,9 +1,13 @@
+from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import PositiveInt
 
-from app.repositories.schedule import ScheduleRepository
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.repositories.schedule import ScheduleRepository, SqlSchedule
+from app.repositories.users import get_engine
 from app.schemas.schedule import SchedulePage, ScheduleQuery, SessionSummary
 from app.services.schedule import ScheduleService
 
@@ -14,9 +18,12 @@ router = APIRouter(
 )
 
 
-def get_schedule_repository() -> ScheduleRepository | None:
-    # Подключим реализацию SQLAlchemy после получения схемы БД.
-    return None
+def get_schedule_repository() -> Iterator[ScheduleRepository | None]:
+    try:
+        engine = get_engine()
+        yield SqlSchedule(engine) if engine is not None else None
+    except (SQLAlchemyError, ImportError):
+        raise HTTPException(503, "Расписание временно недоступно") from None
 
 
 Repository = Annotated[ScheduleRepository | None, Depends(get_schedule_repository)]

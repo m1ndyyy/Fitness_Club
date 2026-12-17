@@ -82,7 +82,10 @@ async def test_invalid_request(client: httpx.AsyncClient, suffix: str) -> None:
 
 
 @pytest.mark.parametrize("suffix", ["", "/1"])
-async def test_unavailable(client: httpx.AsyncClient, suffix: str) -> None:
+async def test_unavailable(
+    client: httpx.AsyncClient, suffix: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.api.routes.schedule.get_engine", lambda: None)
     response = await client.get(URL + suffix)
     assert response.status_code == 503
     assert response.json()["detail"] == "Расписание временно недоступно"
