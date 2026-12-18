@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from sqlalchemy import MetaData, Table, false, select
+from sqlalchemy import MetaData, Table, select
 from sqlalchemy.engine import Engine, RowMapping
 
 from app.repositories.bookings import Repository
@@ -11,11 +11,11 @@ def review_table(engine: Engine) -> Table:
     return Table("REVIEW", MetaData(), autoload_with=engine, resolve_fks=False)
 
 
-def mark_visited(db: Repository, key: int) -> bool:
+def mark_visited(db: Repository, key: int, manager: int, outcome: str) -> bool:
     b = db.t.booking
     statement = b.update().where(
-        b.c.booking_id == key, b.c.status == "booked", b.c.attendance_marked == false()
-    ).values(status="visited", attendance_marked=True)
+        b.c.booking_id == key, b.c.status == "confirmed", b.c.attendance == "pending"
+    ).values(attendance=outcome, marked_by=manager)
     return db.conn.execute(statement).rowcount == 1
 
 

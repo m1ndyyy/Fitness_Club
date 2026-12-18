@@ -13,7 +13,7 @@ ADMIN = auth(3)
 DATA = {
     "schedules": ("schedule_id", {"name": "Лето"}),
     "trainers": ("trainer_id", {"user_id": 2, "specialization": "Йога"}),
-    "halls": ("hall_id", {"name": "Зал", "capacity": 10}),
+    "halls": ("hall_id", {"name": "Зал", "capacity": 5}),
     "class-types": ("type_id", {"name": "Йога"}),
     "memberships": ("membership_id", {"name": "Тариф", "price": "1200.50",
                                        "visit_count": 8, "duration_days": 30}),
@@ -26,14 +26,15 @@ def schema(db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     with db.begin() as conn:
         for sql in [
             "CREATE TABLE SCHEDULE (schedule_id INTEGER PRIMARY KEY, name TEXT, created_at DATETIME)",
-            "CREATE TABLE TRAINER (trainer_id INTEGER PRIMARY KEY, user_id INT, specialization TEXT, description TEXT)",
-            "CREATE TABLE HALL (hall_id INTEGER PRIMARY KEY, name TEXT, capacity INT, description TEXT)",
+            "CREATE TABLE TRAINER (trainer_id INTEGER PRIMARY KEY, user_id INT, specialization TEXT, experience_years INT)",
+            "DELETE FROM HALL",
             "CREATE TABLE CLASS_TYPE (type_id INTEGER PRIMARY KEY, name TEXT, description TEXT)",
             "ALTER TABLE MEMBERSHIP ADD COLUMN name TEXT DEFAULT 'Базовый'",
             "ALTER TABLE MEMBERSHIP ADD COLUMN price DECIMAL(10,2) DEFAULT 100",
             "DELETE FROM CLASS_SESSION",
             "ALTER TABLE CLASS_SESSION ADD COLUMN trainer_id INT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN hall_id INT",
+            "ALTER TABLE CLASS_SESSION ADD COLUMN description TEXT",
+            "ALTER TABLE CLASS_SESSION ADD COLUMN photo_url TEXT",
             "ALTER TABLE CLASS_SESSION ADD COLUMN type_id INT",
             "ALTER TABLE CLASS_SESSION ADD COLUMN schedule_id INT",
             "ALTER TABLE CLASS_SESSION ADD COLUMN duration_min INT",
@@ -44,7 +45,7 @@ def schema(db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 async def session(client: httpx.AsyncClient, schema: None) -> dict:
-    item = {"title": "Баланс", "capacity": 5, "duration_min": 60,
+    item = {"title": "Баланс", "duration_min": 60,
             "start_at": (datetime.now() + timedelta(days=2)).isoformat()}
     for path, (key, data) in DATA.items():
         if path != "memberships":
@@ -74,15 +75,15 @@ async def test_crud(client: httpx.AsyncClient, schema: None, path: str) -> None:
 
 async def test_conflicts(client: httpx.AsyncClient, session: dict) -> None:
     url = ROOT + "sessions"
-    for delta, status in [({"capacity": 11}, 409), ({"trainer_id": 90}, 404),
+    for delta, status in [({"capacity": 11}, 422), ({"trainer_id": 90}, 404),
                           ({"start_at": "2000-01-01T10:00:00"}, 409), ({"duration_min": 0}, 422)]:
         assert (await client.post(url, json=session | delta, headers=ADMIN)).status_code == status
     results = await asyncio.gather(*(client.post(url, json=session, headers=ADMIN) for _ in range(2)))
     assert sorted(r.status_code for r in results) == [201, 409]
     for path in ["halls", "trainers", "schedules", "class-types"]:
         assert (await client.delete(ROOT + path + "/1", headers=ADMIN)).status_code == 409
-    assert (await client.patch(ROOT + "halls/1", json={"capacity": 3}, headers=ADMIN)).status_code == 409
-    for path, data, field in [("trainers", {"user_id": 1}, "trainer_id"),
+    assert (await client.patch(ROOT + "halls/1", json={"capacity": 3}, headers=ADMIN)).status_code == 200
+    for path, data, field in [("trainers", {"user_id": 1, "specialization": "Бокс"}, "trainer_id"),
                               ("halls", {"name": "Б", "capacity": 8}, "hall_id")]:
         result = await client.post(ROOT + path, json=data, headers=ADMIN)
         assert result.status_code == 201
@@ -149,9 +150,9 @@ async def test_invalid_changes(client: httpx.AsyncClient, session: dict) -> None
     ]:
         result = await client.patch(ROOT + path + "/1", json=changes, headers=ADMIN)
         assert result.status_code == 422
-    duplicate = await client.post(ROOT + "trainers", json={"user_id": 2}, headers=ADMIN)
+    duplicate = await client.post(ROOT + "trainers", json={"user_id": 2, "specialization": "Бокс"}, headers=ADMIN)
     assert duplicate.status_code == 409
-    missing = await client.post(ROOT + "trainers", json={"user_id": 999}, headers=ADMIN)
+    missing = await client.post(ROOT + "trainers", json={"user_id": 999, "specialization": "Бокс"}, headers=ADMIN)
     assert missing.status_code == 404
 
 
@@ -174,7 +175,7 @@ async def test_booked_session_full_patch(client: httpx.AsyncClient, session: dic
     card = await buy(client)
     data = {"user_id": 1, "session_id": 1, "client_membership_id": card}
     assert (await client.post(ROOT + "bookings", json=data, headers=ADMIN)).status_code == 201
-    edited = session | {"title": "Новое название", "capacity": 4}
+    edited = session | {"title": "Новое название", "description": "Новое описание"}
     result = await client.patch(url + "/1", json=edited, headers=ADMIN)
     assert result.status_code == 200
     assert result.json()["title"] == edited["title"]
@@ -190,3 +191,14 @@ async def test_club_offset(client: httpx.AsyncClient, session: dict, monkeypatch
     assert result.status_code == 201
     public = await client.get("/api/v1/sessions/1")
     assert public.json()["starts_at"] == session["start_at"] + "+05:30"
+
+
+async def test_hall_capacity(client: httpx.AsyncClient, session: dict) -> None:
+    assert (await client.post(ROOT + "sessions", json=session, headers=ADMIN)).status_code == 201
+    for owner in (1, 2):
+        card = await buy(client, owner)
+        data = {"user_id": owner, "session_id": 1, "client_membership_id": card}
+        assert (await client.post(ROOT + "bookings", json=data, headers=ADMIN)).status_code == 201
+    result = await client.patch(ROOT + "halls/1", json={"capacity": 1}, headers=ADMIN)
+    assert result.status_code == 409
+    assert (await client.get("/api/v1/sessions/1")).json()["free_seats"] == 3

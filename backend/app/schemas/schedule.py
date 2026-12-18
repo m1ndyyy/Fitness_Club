@@ -21,6 +21,8 @@ class ScheduleQuery(BaseModel):
 class SessionSummary(BaseModel):
     id: PositiveInt
     starts_at: AwareDatetime = Field(description="Начало занятия со смещением UTC")
+    description: str | None = None
+    photo_url: str | None = None
     title: str = Field(min_length=1, max_length=120, description="Название занятия")
     duration_min: PositiveInt = Field(description="Продолжительность в минутах")
     class_type: str = Field(description="Тип занятия")

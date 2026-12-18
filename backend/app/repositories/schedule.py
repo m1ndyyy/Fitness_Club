@@ -29,7 +29,7 @@ class ScheduleRepository(Protocol):
 
 sessions = table("CLASS_SESSION", column("session_id"), column("trainer_id"), column("type_id"),
                  column("hall_id"), column("start_at", DateTime), column("duration_min"),
-                 column("title"), column("capacity"))
+                 column("title"), column("description"), column("photo_url"))
 booking = table("BOOKING", column("session_id"), column("status"))
 
 
@@ -43,10 +43,10 @@ class SqlSchedule:
             booking.c.session_id == c.session_id, booking.c.status != "cancelled"
         ).scalar_subquery()
         query = select(
-            c.session_id.label("id"), c.start_at.label("starts_at"), c.duration_min, c.title,
+            c.session_id.label("id"), c.start_at.label("starts_at"), c.duration_min, c.title, c.description, c.photo_url,
             c.trainer_id, c.type_id.label("class_type_id"), class_type.c.name.label("class_type"),
-            users.c.name.label("trainer"), hall.c.name.label("hall"),
-            (c.capacity - occupied).label("free_seats"),
+            users.c.full_name.label("trainer"), hall.c.name.label("hall"),
+            (hall.c.capacity - occupied).label("free_seats"),
         ).select_from(
             sessions.join(trainer, trainer.c.trainer_id == c.trainer_id)
             .join(users, users.c.user_id == trainer.c.user_id)

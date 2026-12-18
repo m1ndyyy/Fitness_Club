@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
@@ -47,4 +47,5 @@ class Booking(BaseModel):
     client_membership_id: Id
     booking_date: datetime
     status: str
-    attendance_marked: bool
+    attendance: Literal["pending", "attended", "no_show", "not_applicable"]
+    marked_by: Id | None

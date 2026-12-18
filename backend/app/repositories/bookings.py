@@ -14,6 +14,7 @@ class Tables:
         self.plan = Table("MEMBERSHIP", metadata, autoload_with=engine, resolve_fks=False)
         self.card = Table("CLIENT_MEMBERSHIP", metadata, autoload_with=engine, resolve_fks=False)
         self.session = Table("CLASS_SESSION", metadata, autoload_with=engine, resolve_fks=False)
+        self.hall = Table("HALL", metadata, autoload_with=engine, resolve_fks=False)
         self.booking = Table("BOOKING", metadata, autoload_with=engine, resolve_fks=False)
 
 
@@ -67,6 +68,17 @@ class Repository:
         total, others = self.conn.execute(query).one()
         return total, total != others
 
+    def book(self, values: dict) -> RowMapping:
+        b = self.t.booking
+        key = self.conn.scalar(select(b.c.booking_id).where(
+            b.c.user_id == values["user_id"], b.c.session_id == values["session_id"],
+            b.c.status == "cancelled",
+        ))
+        if key is None:
+            return self.insert(b, values)
+        self.conn.execute(b.update().where(b.c.booking_id == key).values(**values))
+        return self.get(b, key, lock=True)
+
     def change_balance(self, key: int, delta: int) -> None:
         c = self.t.card
         query = c.update().where(c.c.client_membership_id == key)
@@ -79,7 +91,7 @@ class Repository:
     def cancel(self, key: int) -> None:
         b = self.t.booking
         result = self.conn.execute(b.update().where(
-            b.c.booking_id == key, b.c.status == "booked"
-        ).values(status="cancelled"))
+            b.c.booking_id == key, b.c.status == "confirmed"
+        ).values(status="cancelled", attendance="not_applicable", marked_by=None))
         if result.rowcount != 1:
             raise SQLAlchemyError("Запись не обновлена")

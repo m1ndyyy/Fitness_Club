@@ -8,7 +8,7 @@ from app.repositories.bookings import transaction
 from app.schemas.attendance import ManagerBooking, Review, ReviewInput, ReviewPatch
 
 
-def mark(engine: Engine, key: int) -> ManagerBooking:
+def mark(engine: Engine, key: int, manager: int, outcome: str) -> ManagerBooking:
     with transaction(engine) as db:
         initial = db.get(db.t.booking, key)
         if initial is None:
@@ -17,11 +17,11 @@ def mark(engine: Engine, key: int) -> ManagerBooking:
         booking = db.get(db.t.booking, key, lock=True)
         if session is None or booking is None or booking.session_id != initial.session_id:
             raise HTTPException(409, "Запись изменилась")
-        if booking.status == "visited" and booking.attendance_marked:
+        if booking.status == "confirmed" and booking.attendance == outcome:
             return ManagerBooking.model_validate(booking)
         if session.start_at > club_now():
             raise HTTPException(409, "Занятие ещё не началось")
-        if not repo.mark_visited(db, key):
+        if not repo.mark_visited(db, key, manager, outcome):
             raise HTTPException(409, "Посещение нельзя отметить")
         return ManagerBooking.model_validate(db.get(db.t.booking, key, lock=True))
 
@@ -34,7 +34,7 @@ def add_review(engine: Engine, owner: int, key: int, data: ReviewInput) -> Revie
             booking = db.get(db.t.booking, key, owner, lock=True)
             if booking is None:
                 raise HTTPException(404, "Запись не найдена")
-            if booking.status != "visited" or not booking.attendance_marked:
+            if booking.status != "confirmed" or booking.attendance != "attended":
                 raise HTTPException(409, "Сначала менеджер должен подтвердить посещение")
             if repo.already_reviewed(db, reviews, key):
                 raise duplicate

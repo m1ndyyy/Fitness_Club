@@ -69,7 +69,7 @@ async def test_rollback(client: httpx.AsyncClient, db: Engine) -> None:
     assert (await client.get(BOOK, headers=auth(1))).json() == []
 
 
-@pytest.mark.parametrize("sql", ["UPDATE BOOKING SET attendance_marked=1",
+@pytest.mark.parametrize("sql", ["UPDATE BOOKING SET attendance='attended'",
                                  "UPDATE CLASS_SESSION SET start_at='2000-01-01 12:00:00'"])
 async def test_no_late_cancel(client: httpx.AsyncClient, db: Engine, sql: str) -> None:
     card = await buy(client)
@@ -98,7 +98,7 @@ async def test_cancel_rollback(client: httpx.AsyncClient, db: Engine) -> None:
             BEGIN SELECT RAISE(ABORT, 'internal'); END""")
     assert (await client.delete(BOOK + "/1", headers=auth(1))).status_code == 503
     assert await balance(client) == 1
-    assert (await client.get(BOOK, headers=auth(1))).json()[0]["status"] == "booked"
+    assert (await client.get(BOOK, headers=auth(1))).json()[0]["status"] == "confirmed"
 
 
 @pytest.mark.parametrize(("change", "expected"), [

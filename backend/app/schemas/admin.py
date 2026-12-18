@@ -28,8 +28,8 @@ class Hall(ClassType):
 
 class Trainer(Input):
     user_id: Id
-    specialization: Name | None = None
-    description: str | None = None
+    specialization: str = Field(min_length=1, max_length=150)
+    experience_years: int | None = Field(default=None, ge=0, le=100)
 
 
 class Membership(Input):
@@ -47,7 +47,8 @@ class Session(Input):
     title: str = Field(min_length=1, max_length=120)
     start_at: NaiveDatetime = Field(lt=datetime(2100, 1, 1), description="Местное время клуба без смещения UTC")
     duration_min: int = Field(gt=0, le=1440)
-    capacity: Id
+    description: str | None = None
+    photo_url: str | None = Field(default=None, max_length=300)
 
 
 class AdminReservation(Reservation):

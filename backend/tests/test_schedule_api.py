@@ -70,7 +70,7 @@ async def test_card(client: httpx.AsyncClient) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "id": 2, "starts_at": "2026-12-21T10:00:00+07:00", "class_type": "Йога",
-        "title": "Баланс", "duration_min": 45,
+        "title": "Баланс", "duration_min": 45, "description": None, "photo_url": None,
         "trainer": "Анна", "hall": "А", "free_seats": 0,
     }
     assert (await client.get(URL + "/99")).status_code == 404

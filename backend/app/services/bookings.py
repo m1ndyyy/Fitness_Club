@@ -79,12 +79,13 @@ def reserve(engine: Engine, owner: int, data: Reservation) -> Booking:
         occupied, duplicate = db.occupancy(data.session_id, owner)
         if duplicate:
             raise HTTPException(409, "Вы уже записаны")
-        if occupied >= session.capacity:
+        hall = db.get(db.t.hall, session.hall_id, lock=True)
+        if hall is None or occupied >= hall.capacity:
             raise HTTPException(409, "Свободных мест нет")
         db.change_balance(data.client_membership_id, -1)
-        row = db.insert(db.t.booking, dict(
+        row = db.book(dict(
             **data.model_dump(), user_id=owner, booking_date=now,
-            status="booked", attendance_marked=False,
+            status="confirmed", attendance="pending", marked_by=None,
         ))
         return Booking.model_validate(row)
 
@@ -103,7 +104,7 @@ def cancel(engine: Engine, owner: int, key: int) -> None:
             raise HTTPException(409, "Запись изменилась")
         if booking.status == "cancelled":
             return
-        if booking.status != "booked" or booking.attendance_marked or session.start_at <= club_now():
+        if booking.status != "confirmed" or booking.attendance != "pending" or session.start_at <= club_now():
             raise HTTPException(409, "Отмена недоступна")
         db.cancel(key)
         db.change_balance(booking.client_membership_id, 1)

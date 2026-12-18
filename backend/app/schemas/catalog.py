@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field, PositiveInt
 class Trainer(BaseModel):
     trainer_id: PositiveInt
     name: str
-    specialization: str | None
-    description: str | None
+    specialization: str
+    experience_years: int | None
 
 
 class Hall(BaseModel):

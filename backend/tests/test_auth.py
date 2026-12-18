@@ -31,14 +31,14 @@ def database(monkeypatch: pytest.MonkeyPatch, hashed: str) -> Iterator[Engine]:
                            connect_args={"check_same_thread": False})
     with engine.begin() as conn:
         conn.exec_driver_sql("""
-            CREATE TABLE "USER" (
-                user_id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE,
+            CREATE TABLE "USERS" (
+                user_id INTEGER PRIMARY KEY, full_name TEXT, email TEXT UNIQUE,
                 password_hash TEXT, phone TEXT, role TEXT, created_at DATETIME
             )
         """)
         for index, role in enumerate(["Client", "Manager", "Admin", "Guest", "Other"], 1):
             conn.execute(text("""
-                INSERT INTO "USER" VALUES
+                INSERT INTO "USERS" VALUES
                 (:id, 'Анна', :email, :hashed, NULL, :role, '2026-01-01 10:00:00')
             """), dict(id=index, email=f"{index}@club.test", hashed=hashed, role=role))
     monkeypatch.setattr("app.api.auth.get_engine", lambda: engine)
@@ -101,7 +101,7 @@ async def test_role_changes(database: Engine) -> None:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as api:
         for role, expected in [("Manager", 200), ("Client", 403), ("Admin", 403), ("Guest", 401)]:
             with database.begin() as conn:
-                conn.execute(text('UPDATE "USER" SET role=:role WHERE user_id=2'), {"role": role})
+                conn.execute(text('UPDATE "USERS" SET role=:role WHERE user_id=2'), {"role": role})
             assert (await api.get("/staff", headers=headers)).status_code == expected
 
 

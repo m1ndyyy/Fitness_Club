@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 
@@ -26,8 +26,9 @@ def bookings(client_id: Id, manager: Manager, engine: Database) -> list[ManagerB
 
 
 @router.put("/bookings/{booking_id}/attendance", summary="Подтвердить посещение занятия")
-def mark(booking_id: Id, manager: Manager, engine: Database) -> ManagerBooking:
-    return attendance.mark(engine, booking_id)
+def mark(booking_id: Id, manager: Manager, engine: Database,
+         outcome: Literal["attended", "no_show"] = "attended") -> ManagerBooking:
+    return attendance.mark(engine, booking_id, manager.user_id, outcome)
 
 
 @router.post("/me/bookings/{booking_id}/reviews", status_code=201, summary="Оценить посещённое занятие")

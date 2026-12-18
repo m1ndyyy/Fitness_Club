@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.schemas.auth import Profile, Role
 
 users = table(
-    "USER", column("user_id", Integer), column("name"), column("email"),
+    "USERS", column("user_id", Integer), column("full_name"), column("email"),
     column("phone"), column("role"), column("created_at"), column("password_hash"),
 )
 
@@ -34,7 +34,7 @@ class UserRepository:
 
     def profile(self, user_id: int) -> Profile | None:
         c = users.c
-        query = select(c.user_id, c.name, c.email, c.phone, c.role, c.created_at)
+        query = select(c.user_id, c.full_name.label("name"), c.email, c.phone, c.role, c.created_at)
         with self.engine.connect() as connection:
             row = connection.execute(query.where(c.user_id == user_id)).mappings().one_or_none()
         if row is None:

@@ -4,15 +4,15 @@ from sqlalchemy.engine import Engine, RowMapping
 from app.repositories.users import users
 
 trainer = table("TRAINER", column("trainer_id"), column("user_id"),
-                column("specialization"), column("description"))
+                column("specialization"), column("experience_years"))
 hall = table("HALL", column("hall_id"), column("name"), column("capacity"), column("description"))
 class_type = table("CLASS_TYPE", column("type_id"), column("name"), column("description"))
 membership = table("MEMBERSHIP", column("membership_id"), column("name"),
                    column("price", Numeric(10, 2)), column("visit_count"), column("duration_days"))
 
 trainers = select(
-    trainer.c.trainer_id, users.c.name, trainer.c.specialization, trainer.c.description
-).select_from(trainer.join(users, trainer.c.user_id == users.c.user_id)).order_by(users.c.name, trainer.c.trainer_id)
+    trainer.c.trainer_id, users.c.full_name.label("name"), trainer.c.specialization, trainer.c.experience_years
+).select_from(trainer.join(users, trainer.c.user_id == users.c.user_id)).order_by(users.c.full_name, trainer.c.trainer_id)
 halls = select(hall).order_by(hall.c.name, hall.c.hall_id)
 class_types = select(class_type).order_by(class_type.c.name, class_type.c.type_id)
 memberships = select(membership).order_by(membership.c.name, membership.c.membership_id)

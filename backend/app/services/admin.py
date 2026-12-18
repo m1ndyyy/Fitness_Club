@@ -35,14 +35,9 @@ def validate_session(store: Store, fields: dict, key: int | None, changes: dict)
     required(store.get("SCHEDULE", fields["schedule_id"]))
     required(store.get("CLASS_TYPE", fields["type_id"]))
     required(store.get("TRAINER", fields["trainer_id"]))
-    hall = required(store.get("HALL", fields["hall_id"]))
-    if fields["capacity"] > hall.capacity:
-        raise HTTPException(409, "Превышена вместимость зала")
-    if key is not None:
-        count = store.linked("CLASS_SESSION", key, active=True)
-        if count > fields["capacity"]:
-            raise HTTPException(409, "Уже занято больше мест")
-        if count and changes.keys() - {"capacity", "title"}:
+    required(store.get("HALL", fields["hall_id"]))
+    if key is not None and changes.keys() - {"title", "description", "photo_url"}:
+        if store.linked("CLASS_SESSION", key, active=True):
             raise HTTPException(409, "Есть записи на занятие")
     for other in store.candidates(fields, end, key):
         if other.start_at + timedelta(minutes=other.duration_min) > start:
@@ -62,13 +57,13 @@ def save(engine: Engine, name: str, changes: dict, key: int | None = None) -> Ro
                 validate_session(store, dict(old or {}) | changes, key, modified)
             elif name == "HALL" and key and "capacity" in changes:
                 if store.hall_limit(key) > changes["capacity"]:
-                    raise HTTPException(409, "Вместимость меньше лимита занятия")
+                    raise HTTPException(409, "Вместимость меньше числа записей")
             elif name == "TRAINER" and "user_id" in changes:
                 user_id = changes["user_id"]
                 if old is not None and old.user_id != user_id:
                     raise HTTPException(409, "Нельзя сменить владельца профиля тренера")
                 if old is None:
-                    required(store.get("USER", user_id))
+                    required(store.get("USERS", user_id))
                     if store.trainer_exists(user_id):
                         raise HTTPException(409, "Тренер уже существует")
             elif name == "SCHEDULE" and key is None:
@@ -92,7 +87,7 @@ def remove(engine: Engine, name: str, key: int) -> None:
 
 
 def reserve(engine: Engine, data: AdminReservation) -> ManagerBooking:
-    user = read(engine, "USER", data.user_id)
+    user = read(engine, "USERS", data.user_id)
     if str(user.role).casefold() != "client":
         raise HTTPException(409, "Записать можно только клиента")
     request = Reservation(session_id=data.session_id, client_membership_id=data.client_membership_id)

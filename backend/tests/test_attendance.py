@@ -31,8 +31,9 @@ async def test_attendance(client: httpx.AsyncClient) -> None:
     marks = await asyncio.gather(*(client.put(MARK, headers=manager) for _ in range(2)))
     assert [r.status_code for r in marks] == [200, 200]
     assert marks[0].json() == marks[1].json()
-    assert marks[0].json()["attendance_marked"] is True
-    assert marks[0].json()["status"] == "visited"
+    assert marks[0].json()["attendance"] == "attended"
+    assert marks[0].json()["marked_by"] == 4
+    assert marks[0].json()["status"] == "confirmed"
     assert (await client.delete(BOOK + "/1", headers=auth(1))).status_code == 409
     assert await balance(client) == 1
 
@@ -90,3 +91,13 @@ async def test_roles(client: httpx.AsyncClient, db: Engine, user: int | None) ->
     if user != 1:
         assert (await client.get(REVIEWS, headers=headers)).status_code == denied
         assert (await client.post(CREATE, json={"rating": 5}, headers=headers)).status_code == denied
+
+
+@pytest.mark.usefixtures("started")
+async def test_no_show(client: httpx.AsyncClient) -> None:
+    result = await client.put(MARK + "?outcome=no_show", headers=auth(4))
+    assert result.status_code == 200
+    assert result.json()["attendance"] == "no_show"
+    assert result.json()["marked_by"] == 4
+    assert (await client.put(MARK, headers=auth(4))).status_code == 409
+    assert (await client.post(CREATE, json={"rating": 5}, headers=auth(1))).status_code == 409

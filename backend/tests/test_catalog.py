@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 pytestmark = pytest.mark.anyio
 ROOT = "/api/v1/"
 CASES = {
-    "trainers": {"trainer_id": 7, "name": "Анна", "specialization": "Йога", "description": None},
+    "trainers": {"trainer_id": 7, "name": "Анна", "specialization": "Йога", "experience_years": None},
     "halls": {"hall_id": 7, "name": "А", "capacity": 20, "description": "Первый этаж"},
     "class-types": {"type_id": 7, "name": "Йога", "description": None},
     "memberships": {"membership_id": 7, "name": "Старт", "price": "1200.50",
@@ -23,11 +23,11 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
                            connect_args={"check_same_thread": False})
     with engine.begin() as conn:
         conn.exec_driver_sql("""
-            CREATE TABLE "USER" (user_id INTEGER PRIMARY KEY, name TEXT,
+            CREATE TABLE "USERS" (user_id INTEGER PRIMARY KEY, full_name TEXT,
                                  phone TEXT, email TEXT, password_hash TEXT)
         """)
         conn.exec_driver_sql("""
-            CREATE TABLE TRAINER (trainer_id INT, user_id INT, specialization TEXT, description TEXT)
+            CREATE TABLE TRAINER (trainer_id INT, user_id INT, specialization TEXT, experience_years INT)
         """)
         conn.exec_driver_sql("CREATE TABLE HALL (hall_id INT, name TEXT, capacity INT, description TEXT)")
         conn.exec_driver_sql("CREATE TABLE CLASS_TYPE (type_id INT, name TEXT, description TEXT)")
@@ -35,7 +35,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
             CREATE TABLE MEMBERSHIP (membership_id INT, name TEXT, price DECIMAL(10,2),
                                      visit_count INT, duration_days INT)
         """)
-        conn.exec_driver_sql("""INSERT INTO "USER" VALUES (42,'Анна','123','a@test.ru','private')""")
+        conn.exec_driver_sql("""INSERT INTO "USERS" VALUES (42,'Анна','123','a@test.ru','private')""")
         conn.exec_driver_sql("INSERT INTO TRAINER VALUES (7,42,'Йога',NULL)")
         conn.exec_driver_sql("INSERT INTO HALL VALUES (7,'А',20,'Первый этаж')")
         conn.exec_driver_sql("INSERT INTO CLASS_TYPE VALUES (7,'Йога',NULL)")
