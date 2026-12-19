@@ -77,8 +77,20 @@ async def exercise(client, conn) -> None:
     session = dict(conn.exec_driver_sql("""
         SELECT TOP 1 schedule_id, trainer_id, hall_id, type_id FROM CLASS_SESSION
     """).mappings().one())
-    session.update(title="SQL integration", duration_min=30,
-                   start_at=(club_now() + timedelta(hours=1)).isoformat())
+    # Ищем свободный получасовой интервал, даже если деморасписание уже загружено.
+    start = club_now() + timedelta(hours=1)
+    for _ in range(48):
+        busy = conn.execute(text("""
+            SELECT COUNT(*) FROM CLASS_SESSION
+            WHERE (trainer_id=:trainer_id OR hall_id=:hall_id)
+              AND start_at<:finish AND DATEADD(minute, duration_min, start_at)>:start
+        """), session | {"start": start, "finish": start + timedelta(minutes=30)}).scalar_one()
+        if not busy:
+            break
+        start += timedelta(minutes=30)
+    else:
+        pytest.fail("Нет свободного интервала для проверки записи")
+    session.update(title="SQL integration", duration_min=30, start_at=start.isoformat())
     created = await request("POST", "/admin/sessions", 201, "admin", session)
     sid = created["session_id"]
     path = f"/sessions/{sid}"
