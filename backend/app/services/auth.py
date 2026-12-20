@@ -9,7 +9,7 @@ from app.repositories.users import UserRepository
 from app.schemas.auth import Login, Role, Token
 
 DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
-MEMBERS = (Role.CLIENT, Role.MANAGER, Role.ADMIN)
+MEMBERS = (Role.CLIENT, Role.TRAINER, Role.MANAGER, Role.ADMIN)
 
 
 def authenticate(login: Login, repository: UserRepository) -> Token | None:

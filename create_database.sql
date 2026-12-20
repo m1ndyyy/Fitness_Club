@@ -11,7 +11,7 @@ CREATE TABLE USERS (
     password_hash NVARCHAR(255) NOT NULL,
     phone         NVARCHAR(30)  NOT NULL,
     role          NVARCHAR(20)  NOT NULL
-        CONSTRAINT CK_USERS_role CHECK (role IN ('client','manager','admin')),
+        CONSTRAINT CK_USERS_role CHECK (role IN ('client','trainer','manager','admin')),
     created_at    DATE NOT NULL
 );
 
@@ -34,6 +34,22 @@ CREATE TABLE CLIENT_MEMBERSHIP (
         CONSTRAINT CK_CM_status CHECK (status IN ('active','expired')),
     FOREIGN KEY (user_id)       REFERENCES USERS(user_id),
     FOREIGN KEY (membership_id) REFERENCES MEMBERSHIP(membership_id)
+);
+
+CREATE TABLE PAYMENT (
+    payment_id           INT IDENTITY(1,1) PRIMARY KEY,
+    user_id              INT NOT NULL,
+    client_membership_id INT NOT NULL,
+    amount               DECIMAL(10,2) NOT NULL,
+    payment_date         DATETIME NOT NULL DEFAULT GETDATE(),
+    method               NVARCHAR(20) NOT NULL
+        CONSTRAINT CK_PAYMENT_method CHECK (method IN ('cash','card','transfer')),
+    status               NVARCHAR(20) NOT NULL
+        CONSTRAINT CK_PAYMENT_status CHECK (status IN ('paid','refunded')),
+    reference            NVARCHAR(200) NULL,
+    CONSTRAINT CK_PAYMENT_amount CHECK (amount >= 0),
+    FOREIGN KEY (user_id) REFERENCES USERS(user_id),
+    FOREIGN KEY (client_membership_id) REFERENCES CLIENT_MEMBERSHIP(client_membership_id)
 );
 
 CREATE TABLE SCHEDULE (

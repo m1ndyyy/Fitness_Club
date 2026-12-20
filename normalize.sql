@@ -50,6 +50,7 @@ INSERT INTO USERS (login, full_name, email, password_hash, phone, role, created_
 SELECT s.login, s.full_name, s.email, s.password_hash, s.phone,
        CASE s.role
             WHEN N'авторизованный клиент' THEN 'client'
+            WHEN N'тренер'                 THEN 'trainer'
             WHEN N'менеджер'              THEN 'manager'
             WHEN N'администратор'         THEN 'admin'
        END,
@@ -57,6 +58,13 @@ SELECT s.login, s.full_name, s.email, s.password_hash, s.phone,
 FROM stg_Users s
 WHERE s.login IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM USERS u WHERE u.login = s.login);
+
+UPDATE u
+SET role = 'trainer'
+FROM USERS u
+JOIN stg_Users s ON s.login = u.login
+WHERE s.trainer_info IS NOT NULL
+  AND u.role = 'client';
 
 INSERT INTO TRAINER (user_id, specialization, experience_years)
 SELECT u.user_id,
@@ -91,7 +99,7 @@ SELECT (SELECT TOP 1 schedule_id FROM SCHEDULE),
        LTRIM(RTRIM(s.title)),
        s.description,
        s.photo_url,
-       CAST(s.start_at AS DATETIME),
+       CONVERT(DATETIME, s.start_at, 120),
        CAST(CAST(s.duration AS FLOAT) AS INT)
 FROM stg_Schedule s
 CROSS APPLY (SELECT LEFT(s.trainer, CHARINDEX(N' (', s.trainer) - 1)        AS trainer_login) tl
@@ -104,14 +112,14 @@ WHERE s.title IS NOT NULL
   AND s.start_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM CLASS_SESSION cs
                   WHERE cs.title = LTRIM(RTRIM(s.title))
-                    AND cs.start_at = CAST(s.start_at AS DATETIME)
+                    AND cs.start_at = CONVERT(DATETIME, s.start_at, 120)
                     AND cs.hall_id = h.hall_id);
 INSERT INTO BOOKING
     (user_id, session_id, client_membership_id, booking_date, status, attendance, marked_by)
 SELECT u.user_id,
        cs.session_id,
        cm.client_membership_id,
-       CAST(b.created_at AS DATETIME),
+       CONVERT(DATETIME, b.created_at, 120),
        CASE b.status
             WHEN N'Подтверждена' THEN 'confirmed'
             WHEN N'Отменена'     THEN 'cancelled'
@@ -129,7 +137,7 @@ CROSS APPLY (SELECT LEFT(b.membership, CHARINDEX(N' (ост', b.membership) - 1)
 JOIN USERS            u   ON u.login = cl.client_login
 JOIN HALL             h   ON h.name = LTRIM(RTRIM(b.hall))
 JOIN CLASS_SESSION    cs  ON cs.title = LTRIM(RTRIM(b.title))
-                         AND cs.start_at = CAST(b.start_at AS DATETIME)
+                         AND cs.start_at = CONVERT(DATETIME, b.start_at, 120)
                          AND cs.hall_id = h.hall_id
 JOIN MEMBERSHIP       m   ON m.name = LTRIM(RTRIM(mn.membership_name))
 JOIN CLIENT_MEMBERSHIP cm ON cm.user_id = u.user_id AND cm.membership_id = m.membership_id
@@ -142,7 +150,7 @@ INSERT INTO REVIEW (booking_id, rating, comment, created_at)
 SELECT bk.booking_id,
        CAST(r.rating AS INT),
        r.review_text,
-       CAST(r.review_date AS DATETIME)
+       CONVERT(DATETIME, r.review_date, 120)
 FROM stg_Reviews r
 JOIN USERS         u  ON u.login = r.author_login
 JOIN CLASS_SESSION cs ON cs.title = LTRIM(RTRIM(r.title))

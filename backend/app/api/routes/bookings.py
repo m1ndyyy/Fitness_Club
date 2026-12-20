@@ -7,9 +7,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.auth import require_roles
 from app.repositories.bookings import transaction
+from app.repositories import staff as staff_repository
 from app.repositories.users import get_engine
 from app.schemas.auth import Profile, Role
 from app.schemas.bookings import Booking, ClientMembership, Id, Purchase, Reservation
+from app.schemas.staff import ClientVisitItem
 from app.services import bookings
 
 router = APIRouter(prefix="/me", tags=["Абонементы и записи"], responses={
@@ -58,6 +60,12 @@ def reserve(data: Reservation, client: Client, engine: Database) -> Booking:
 def history(client: Client, engine: Database) -> list[Booking]:
     with transaction(engine, write=False) as db:
         return [Booking.model_validate(r) for r in db.history(db.t.booking, client.user_id)]
+
+
+@router.get("/visits", summary="Моя история посещений")
+def visit_history(client: Client, engine: Database) -> list[ClientVisitItem]:
+    _, _, visits = staff_repository.client_detail(engine, client.user_id)
+    return [ClientVisitItem.model_validate(row) for row in visits]
 
 
 @router.delete("/bookings/{booking_id}", status_code=204, summary="Отменить запись до начала занятия")

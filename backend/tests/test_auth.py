@@ -125,6 +125,7 @@ async def test_auth_docs(client: httpx.AsyncClient) -> None:
     paths = (await client.get("/openapi.json")).json()["paths"]
     assert paths[ME]["get"]["security"] == [{"HTTPBearer": []}]
     assert "security" not in paths[LOGIN]["post"]
+    assert "security" not in paths["/api/v1/auth/register"]["post"]
     assert "security" not in paths["/api/v1/sessions"]["get"]
 
 

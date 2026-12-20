@@ -138,7 +138,7 @@ async def test_admin_docs(client: httpx.AsyncClient) -> None:
     paths = (await client.get("/openapi.json")).json()["paths"]
     operations = [op for path, methods in paths.items() if path.startswith(ROOT)
                   for op in methods.values()]
-    assert len(operations) == 34
+    assert len(operations) == 38
     assert all(op["security"] == [{"HTTPBearer": []}] for op in operations)
 
 

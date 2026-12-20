@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from sqlalchemy import Integer, column, create_engine, select, table
+from sqlalchemy import Integer, column, create_engine, func, select, table
 from sqlalchemy.engine import Engine
 
 from app.core.config import settings
@@ -23,9 +23,17 @@ class UserRepository:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
 
+    def email_exists(self, email: str) -> bool:
+        c = users.c
+        query = select(c.user_id).where(func.lower(c.email) == email.casefold()).limit(1)
+        with self.engine.connect() as connection:
+            return connection.execute(query).first() is not None
+
     def credentials(self, email: str) -> tuple[int, str, str] | None:
         c = users.c
-        query = select(c.user_id, c.password_hash, c.role).where(c.email == email)
+        query = select(c.user_id, c.password_hash, c.role).where(
+            func.lower(c.email) == email.casefold()
+        )
         with self.engine.connect() as connection:
             row = connection.execute(query).one_or_none()
         if row is None:

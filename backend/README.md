@@ -1,7 +1,7 @@
 # Fitness Club API
 
-Серверная часть учебного проекта на Python 3.12 и FastAPI. Версия API 0.1.0.
-Для запросов данных нужны БД и синхронный драйвер. [Подключение frontend](docs/frontend.md).
+Система фитнес-клуба на Python 3.12+ и FastAPI. API использует SQLAlchemy 2.0 и существующую схему SQL Server.
+Frontend находится в `app/static` и обслуживается тем же процессом. [Подключение frontend](docs/frontend.md).
 
 ## Установка в Windows PowerShell
 
@@ -10,8 +10,8 @@
 
 ```powershell
 Set-Location .\backend
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
 if (-not (Test-Path .env)) {
     .\.venv\Scripts\python.exe -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(48))" | Set-Content .env -Encoding ascii
 }
@@ -28,14 +28,50 @@ if (-not (Test-Path .env)) {
 | CORS_ORIGINS | JSON-массив адресов frontend | localhost и 127.0.0.1 на 5173 и 3000 |
 | CLUB_UTC_OFFSET_MINUTES | Смещение времени клуба от UTC | 420 |
 | DEBUG | Режим отладки | false |
-| DATABASE_URL | Необязательный адрес БД | не задан |
+| DATABASE_URL | SQLAlchemy URL существующей БД | не задан |
 | SECRET_KEY | Случайный ключ подписи JWT от 32 символов | обязателен |
 | ACCESS_TOKEN_EXPIRE_MINUTES | Срок действия JWT в минутах | 30 |
 
 Не публикуйте ключ и файл `.env`. Токены подписываются HS256 и содержат
 идентификатор пользователя `sub`, время выпуска `iat` и срок действия `exp`.
+Для SQL Server задайте `mssql+pyodbc` URL с установленным ODBC Driver 17/18 и Windows-аутентификацией.
+Пример строки подключения и порядок импорта Excel приведены ниже.
 
 ## Запуск
+
+### Desktop-приложение Windows
+
+Соберите исполняемую версию и ярлыки на рабочем столе:
+
+```powershell
+Set-Location .\backend
+.\build_desktop.ps1
+```
+
+Сборка содержит три отдельных программы: клиент
+`backend\dist\FORMA-Desktop\FORMA-Desktop.exe`, API
+`backend\dist\FORMA-API\FORMA-API.exe` и панель
+`backend\dist\FORMA-Server-Control-Next\FORMA-Server-Control-Next.exe`. Ярлык
+**FORMA Fitness Club** открывает только клиент; **FORMA Server Control** и
+`Start_Server.bat` открывают панель сервисов.
+Настройки базы берутся из `backend\.env`; не публикуйте этот файл и не удаляйте его.
+На компьютере также должны быть установлены WebView2 Runtime, SQL Server и ODBC Driver 18.
+Сборка не упаковывает базу данных.
+API доступно только на локальном компьютере по адресу `127.0.0.1:8765`; лог записывается
+в `%LOCALAPPDATA%\FORMA\api.log`.
+
+В панели нажмите **«Запустить БД и API»**: она запустит SQL Server, дождётся его готовности и
+запустит API. Затем откройте **FORMA Fitness Club**: клиентский интерфейс запустится даже
+без сервисов, но вход и регистрация останутся заблокированы до подтверждения подключения к
+БД. Клиент повторяет проверку каждые пять секунд. Панель управляет сервисами вместе:
+**«Остановить API и БД»** сначала завершит API, затем остановит базу; отдельных кнопок
+управления БД и API нет. Закрытие панели останавливает запущенный ею API, но не меняет
+состояние службы БД. Панель запрашивает подтверждение Windows с правами администратора,
+необходимыми для управления SQL Server. По умолчанию используется служба `MSSQL$SQLEXPRESS`;
+для другой локальной службы задайте переменную среды `FORMA_SQL_SERVER_SERVICE`. Панель
+показывает фактическое состояние службы и не меняет её автозапуск Windows.
+
+### Запуск веб-версии для разработки
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
@@ -44,9 +80,17 @@ if (-not (Test-Path .env)) {
 - [Swagger UI](http://127.0.0.1:8000/docs)
 - [ReDoc](http://127.0.0.1:8000/redoc)
 - [Схема OpenAPI](http://127.0.0.1:8000/openapi.json)
+- [FORMA — панель фитнес-клуба](http://127.0.0.1:8000/)
 
-Запрос `GET /api/v1/health` проверяет доступность сервера без обращения к БД.
-При успехе сервер возвращает HTTP 200 и `{"status":"ok"}`.
+Панель обслуживается FastAPI; Node.js и отдельная команда сборки frontend не требуются.
+Для разработки доступны веб-версия и Swagger UI; обычный пользователь может запускать desktop-приложение.
+После входа доступны данные только из настроенной БД. Если `DATABASE_URL` не задан,
+API вернёт 503 для операций с данными, а публичные статические файлы и health-check останутся доступны.
+
+`GET /api/v1/health` проверяет доступность процесса API без обращения к БД.
+`GET /api/v1/ready` проверяет возможность подключения к базе: возвращает 200, если БД
+готова, и 503, если её нет. Форма входа включает кнопку только после успешной проверки
+`/ready`.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
@@ -60,6 +104,15 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
+
+## Панель и функции персонала
+
+Откройте `/` на адресе запущенного сервера. Панель использует тот же REST API и не требует
+отдельного frontend-сервера. Для сотрудника доступны `/api/v1/staff/dashboard`,
+`/api/v1/staff/clients`, `/api/v1/staff/trainers`, `/api/v1/staff/visits` и
+`/api/v1/staff/payments`; управление пользователями и тарифами выполняется через `/api/v1/admin`.
+Продажа тарифа фиксируется в `CLIENT_MEMBERSHIP` и `PAYMENT` одной транзакцией. Оплата проводится
+вручную сотрудником; интеграции с внешним эквайрингом нет.
 
 ## Расписание
 
@@ -77,8 +130,9 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
 ## Вход и личный профиль
 
 Для входа нужен DATABASE_URL с синхронным драйвером SQLAlchemy и существующая таблица
-USERS из create_database.sql. Приложение не создаёт таблицы и пользователей. Без подключения
-проверка учётных данных возвращает 503. Публичные маршруты работают независимо.
+USERS из create_database.sql. Приложение не создаёт таблицы; новые клиентские записи добавляет
+регистрация. Без подключения проверка учётных данных и регистрация возвращают 503. Health-check
+и публичные каталоги работают независимо.
 
 1. Отправьте POST /api/v1/auth/login с JSON `{"email":"client@example.org","password":"ваш пароль"}`.
 2. В ответе придут access_token, token_type и expires_in в секундах.
@@ -86,6 +140,24 @@ USERS из create_database.sql. Приложение не создаёт таб�
    В Swagger UI вставьте сам токен в Authorize. Профиль содержит user_id, name, email, phone, role и created_at.
 
 Почта сравнивается по правилам БД. Пароли проверяются по хешу Argon2.
+Новый клиент может создать аккаунт из формы входа или POST /api/v1/auth/register,
+передав `full_name`, `email`, `phone` и пароль длиной не менее 10 символов. Регистрация
+назначает только роль `client`, сразу возвращает токен и не требует отдельной таблицы.
+Подтверждение почты не отправляется: почтовая интеграция в проекте не настроена.
+
+Чтобы выпустить новые пароли для всех существующих клиентских аккаунтов, сначала выполните
+команду без флага, чтобы проверить число аккаунтов, затем подтвердите сброс:
+
+```powershell
+.\.venv\Scripts\python.exe issue_client_credentials.py
+.\.venv\Scripts\python.exe issue_client_credentials.py --confirm RESET_CLIENT_PASSWORDS
+```
+
+Подтверждённая команда заменяет текущие пароли всех пользователей с ролью `client`, сохраняет
+в базе только Argon2-хеши и выводит новые пароли один раз в терминал. Не сохраняйте этот вывод
+в файлы или общие журналы; передайте каждому клиенту его данные отдельно. Сотрудники и администраторы
+не затрагиваются.
+
 Роли client, manager и admin могут читать собственный профиль. Guest доступен только
 публичный просмотр. Текущая роль читается из USERS при каждом защищённом запросе.
 Для ограничения маршрутов используйте Depends(require_roles(Role.MANAGER)) с явным
@@ -94,6 +166,9 @@ USERS из create_database.sql. Приложение не создаёт таб�
 401 означает отказ во входе или отсутствие действительного токена, 403 — отсутствие
 нужной роли, 422 — ошибку входных данных. POST /api/v1/auth/logout с Bearer-токеном завершает текущую сессию (204).
 После выхода удалите токен. Используйте один процесс Uvicorn. Перезапуск завершает все сессии.
+Форма входа и боковая панель проверяют API и готовность БД каждые 5 секунд. Если API или БД
+недоступны, вход и регистрация блокируются с объяснением причины. Уже загруженное содержимое
+может оставаться на экране после остановки сервисов, но новые запросы завершатся ошибкой.
 
 ## Публичные каталоги
 
@@ -204,31 +279,67 @@ POST с user_id, client_membership_id и session_id и PATCH /bookings/{booking_
 
 ## SQL Server и Excel
 
-Используется схема ветки Database-and-diagram, коммит cb59a81. Проверено на SQL Server
-2025 LocalDB с ODBC Driver 18 и Windows-аутентификацией. В backend/.env укажите
-адрес своей тестовой базы. Пример для локальной разработки с подстановкой имени базы
+Приложение использует проектную схему из корневого `create_database.sql`; существующие
+записи загружаются из Excel через `import.py` и `normalize.sql`. Если целевой `FitnessClub`
+ещё не создан, сначала создайте эту проектную базу в установленном SQL Server. Для SQL
+Server Express с ODBC Driver 18 и Windows-аутентификацией выполните из корня репозитория:
 
-```dotenv
-DATABASE_URL=mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3D%28localdb%29%5CMSSQLLocalDB%3BDATABASE%3DFitnessClub_Test_EXAMPLE%3BTrusted_Connection%3Dyes%3BTrustServerCertificate%3Dyes
+```powershell
+sqlcmd -S ".\SQLEXPRESS" -E -C -i .\create_database.sql
 ```
 
-Для импорта установите requirements-import.txt. В отдельной временной папке разместите
-копии create_database.sql, normalize.sql, import.py и четырёх Excel-файлов команды.
-В обоих SQL-файлах замените имя FitnessClub на одно и то же новое имя FitnessClub_Test_*.
-Проверьте, что база ещё не существует. Выполните create_database.sql в LocalDB, затем
-запустите import.py с DB_SERVER=(localdb)\MSSQLLocalDB и DB_NAME с тем же новым именем.
-Скрипт очищает промежуточные таблицы. Переменная DB_NAME сама по себе не меняет USE в normalize.sql.
+Убедитесь, что `FitnessClub` ещё не существует: скрипт создания не предназначен для повторного
+запуска. `-C` нужен, если установленный ODBC Driver 18 не доверяет локальному сертификату.
+Затем из папки `backend` установите зависимости импортера и загрузите предоставленные
+Excel-файлы из корня репозитория:
 
-Обычные тесты работают на SQLite. tests/test_sqlserver.py дополнительно проверяет
-заполненную базу SQL Server с префиксом FitnessClub_Test_ при наличии DATABASE_URL.
-Тест создаёт временные данные внутри транзакции и откатывает их. Возможны пропуски в IDENTITY.
-Импортированные значения password_hash не являются хешами Argon2. Для ручного входа
-потребуется отдельная тестовая учётная запись с корректным хешем. Автоматический тест
-создаёт такие учётные записи только на время проверки.
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r ..\requirements-import.txt
+$env:DB_SERVER = '.\SQLEXPRESS'
+$env:DB_NAME = 'FitnessClub'
+.\.venv\Scripts\python.exe ..\import.py
+Remove-Item Env:\DB_SERVER, Env:\DB_NAME
+```
+
+`import.py` загружает Excel во временные staging-таблицы, затем выполняет `normalize.sql`.
+Staging очищается перед каждой загрузкой, а нормализация пропускает уже существующие записи.
+Профили с заполненным trainer_info получают роль тренера; остальные исходные роли сохраняются.
+Не используйте импорт для обновления производственной базы без резервной копии и проверки
+содержимого исходных файлов.
+
+Для запуска приложения задайте URL в `backend/.env` (ODBC Driver 18):
+
+```dotenv
+DATABASE_URL=mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%5CSQLEXPRESS%3BDATABASE%3DFitnessClub%3BTrusted_Connection%3Dyes%3BTrustServerCertificate%3Dyes
+```
+
+Пароли импортированных пользователей хранятся как Argon2-хеши; исходные пароли в проекте
+не раскрываются. Для первого входа создайте дополнительную административную учётную запись
+локально из папки `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe .\bootstrap_admin.py
+```
+
+Утилита запросит данные и пароль через скрытый ввод, попросит явное подтверждение `CREATE`
+и сохранит только Argon2-хеш. Пароль не записывается в файлы. Войдите по введённым email
+и паролю на главной странице приложения.
+
+Для ранее существовавшей БД, созданной до добавления финансов и роли тренера, выполните
+аддитивную миграцию из папки `backend`:
+
+```powershell
+sqlcmd -S ".\SQLEXPRESS" -E -C -i .\migrations\001_payments_and_trainer_role.sql
+```
+
+Обычные тесты работают на SQLite. `tests/test_sqlserver.py` требует отдельную заполненную
+тестовую базу SQL Server и настроенную на неё `DATABASE_URL`; не запускайте интеграционные
+тесты на рабочей `FitnessClub`. Проверка создаёт транзакционные записи и откатывает их.
+Интеграционный тест создаёт Argon2-учётные записи только на время проверки.
 
 ## Демонстрационная неделя
 
-После импорта Excel в тестовую LocalDB с именем FitnessClub_Test_* выполните из backend
+Только для изолированной тестовой базы, не для рабочей `FitnessClub`, выполните из backend:
 
 ```powershell
 .\.venv\Scripts\python.exe demo.py

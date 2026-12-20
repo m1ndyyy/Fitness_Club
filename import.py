@@ -60,10 +60,15 @@ def run_sql_file(cursor, path):
     batches = re.split(r"^\s*GO\s*$", text, flags=re.MULTILINE | re.IGNORECASE)
 
     cursor.execute("SET NOCOUNT ON;")        
-    for batch in batches:
+    for batch_number, batch in enumerate(batches, start=1):
         if not batch.strip():
             continue                         
-        cursor.execute(batch)                 
+        try:
+            cursor.execute(batch)
+        except pyodbc.Error as error:
+            raise RuntimeError(
+                f"Ошибка выполнения пакета {batch_number} из {Path(path).name}"
+            ) from error
 
 
 def main():
