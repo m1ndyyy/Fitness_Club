@@ -14,6 +14,9 @@ const state = {
   rememberedAccounts: [],
   dashboardPeriod: 14,
   clientSearch: "",
+  notificationCount: 0,
+  notificationTimer: null,
+  notificationErrorShown: false,
 };
 
 const REMEMBERED_ACCOUNTS_KEY = "forma.rememberedAccounts.v1";
@@ -29,6 +32,8 @@ const pageTitles = {
   schedule: "Расписание",
   finance: "Финансы",
   settings: "Настройки",
+  requests: "Заявки клиентов",
+  notifications: "Уведомления",
 };
 
 const roleTitles = {
@@ -64,6 +69,7 @@ const icons = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   money: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="12" cy="14" r="2"/>',
+  notification: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
 };
 
 function icon(name) {
@@ -103,9 +109,12 @@ function dateLong(value) {
 
 function statusBadge(value) {
   const labels = {
-    active: "Активен", pending: "Ожидает", expired: "Истёк", exhausted: "Израсходован",
+    active: "Активен", pending: "Ожидает подтверждения", expired: "Истёк", exhausted: "Израсходован",
     confirmed: "Записан", cancelled: "Отменён", attended: "Посетил",
     no_show: "Неявка", not_applicable: "Не отмечено", paid: "Оплачен", refunded: "Возврат",
+    rejected: "Отклонена", reschedule_offered: "Ожидает ответа о переносе",
+    completed: "Завершено", approved: "Оформлен", awaiting_payment: "Ожидает оплаты",
+    payment_pending: "Оплата проверяется",
   };
   const className = String(value || "").replace(/[^a-z_]/g, "");
   return `<span class="badge badge-${className}">${escapeHtml(labels[value] || value || "—")}</span>`;
@@ -214,14 +223,15 @@ function navItems() {
   if (role === "admin" || role === "manager") {
     return [
       ["dashboard", "Главная"], ["clients", "Клиенты"], ["trainers", "Тренеры"],
-      ["memberships", "Абонементы"], ["visits", "Посещения"],
+      ["requests", "Заявки"], ["memberships", "Абонементы"], ["visits", "Посещения"],
       ["schedule", "Расписание"], ["finance", "Финансы"], ["settings", "Настройки"],
+      ["notifications", "Уведомления"],
     ];
   }
   if (role === "trainer") {
-    return [["dashboard", "Главная"], ["schedule", "Моё расписание"], ["clients", "Клиенты"], ["settings", "Настройки"]];
+    return [["dashboard", "Главная"], ["schedule", "Моё расписание"], ["clients", "Клиенты"], ["notifications", "Уведомления"], ["settings", "Настройки"]];
   }
-  return [["dashboard", "Главная"], ["schedule", "Расписание"], ["memberships", "Абонементы"], ["visits", "Мои посещения"], ["settings", "Настройки"]];
+  return [["dashboard", "Главная"], ["schedule", "Расписание"], ["memberships", "Абонементы"], ["visits", "Мои посещения"], ["notifications", "Уведомления"], ["settings", "Настройки"]];
 }
 
 function renderShell() {
@@ -256,6 +266,7 @@ function renderShell() {
           <div class="topbar-right">
             ${["admin", "manager"].includes(state.profile.role) ? `<form class="global-search" id="global-search-form" role="search"><input id="global-client-search" name="q" class="search-field" type="search" value="${escapeHtml(state.clientSearch)}" placeholder="Найти клиента" aria-label="Найти клиента" /><button class="button button-secondary button-small" type="submit">Найти</button></form>
             <button class="button button-secondary button-small header-shortcut" data-page="visits">Журнал посещений</button>` : ""}
+            <button class="icon-button notification-button" data-page="notifications" aria-label="Уведомления" title="Уведомления">${icon("notification")}<span class="notification-count"${state.notificationCount ? "" : " hidden"}>${state.notificationCount}</span></button>
             <div class="header-profile"><span class="avatar">${escapeHtml(initialsValue)}</span><span class="header-profile-copy"><strong>${escapeHtml(state.profile.name)}</strong><small>${escapeHtml(roleTitles[state.profile.role] || state.profile.role)}</small></span></div>
           </div>
         </header>
@@ -264,12 +275,17 @@ function renderShell() {
     </div>`;
   renderPage();
   monitorApiStatus();
+  void refreshNotificationBadge();
+  window.clearInterval(state.notificationTimer);
+  state.notificationTimer = window.setInterval(() => void refreshNotificationBadge(), 15000);
 }
 
 function renderLogin(message = "", mode = "login") {
   state.page = mode;
   window.clearInterval(state.healthTimer);
   state.healthTimer = null;
+  window.clearInterval(state.notificationTimer);
+  state.notificationTimer = null;
   const registering = mode === "register";
   const formId = registering ? "register-form" : "login-form";
   const title = registering ? "Создайте аккаунт" : "С возвращением";
@@ -509,6 +525,8 @@ async function renderPage() {
     else if (state.page === "schedule") html = await schedulePage();
     else if (state.page === "finance") html = await financePage();
     else if (state.page === "settings") html = await settingsPage();
+    else if (state.page === "requests") html = await requestsPage();
+    else if (state.page === "notifications") html = await notificationsPage();
     else html = emptyState("Раздел не найден", "Выберите страницу в меню.");
     if (id === state.renderId && state.profile) setContent(html);
   } catch (error) {
@@ -606,13 +624,18 @@ async function dashboardPage() {
 }
 
 async function clientDashboard() {
-  const [memberships, bookings] = await Promise.all([api("/me/memberships"), api("/me/bookings")]);
+  const [memberships, bookings, notifications] = await Promise.all([
+    api("/me/memberships"), clientBookingHistory(), api("/notifications"),
+  ]);
   const active = memberships.filter((item) => item.status === "active" && item.remaining_visits > 0);
-  const upcoming = bookings.filter((item) => item.status === "confirmed");
+  const upcoming = bookings.filter((item) =>
+    ["pending", "confirmed", "reschedule_offered"].includes(item.workflow_status),
+  );
   return `<section class="intro-banner"><div class="eyebrow">Личный кабинет</div><h2>Привет, ${escapeHtml(state.profile.name.split(" ")[0])}</h2><p>Ваши абонементы и записи на тренировки.</p></section>
     <div class="metrics-grid">${metric("Активные абонементы", active.length, "Доступны для записи", "memberships")}${metric("Остаток посещений", active.reduce((sum, item) => sum + item.remaining_visits, 0), "По действующим абонементам", "visits")}${metric("Активные записи", upcoming.length, "Ваши тренировки", "schedule")}${metric("Всего записей", bookings.length, "История в системе", "clock")}</div>
     <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h3>Мои абонементы</h3><p>Состояние и срок действия</p></div><button class="button button-link button-small" data-page="memberships">Каталог →</button></div>${membershipRows(memberships.slice(0, 4))}</section>
-    <section class="panel"><div class="panel-heading"><div><h3>Мои записи</h3><p>Управляйте своими тренировками</p></div><button class="button button-link button-small" data-page="schedule">Расписание →</button></div>${clientBookingRows(bookings.slice(0, 5))}</section></div>`;
+    <section class="panel"><div class="panel-heading"><div><h3>Мои записи</h3><p>Заявки и ближайшие занятия</p></div><button class="button button-link button-small" data-page="schedule">Расписание →</button></div>${clientBookingRows(bookings.slice(0, 5))}</section></div>
+    <section class="panel client-notice-panel"><div class="panel-heading"><div><h3>Уведомления</h3><p>${notifications.filter((item) => !item.read_at).length} непрочитанных</p></div><button class="button button-link button-small" data-page="notifications">Открыть все →</button></div>${notificationRows(notifications.slice(0, 3))}</section>`;
 }
 
 async function trainerDashboard() {
@@ -630,7 +653,37 @@ function membershipRows(rows) {
 
 function clientBookingRows(rows) {
   if (!rows.length) return emptyState("Записей пока нет", "Выберите тренировку в расписании клуба.");
-  return `<div class="list-stack">${rows.map((item) => `<div class="list-row"><div class="metric-icon">${icon("schedule")}</div><div class="list-main"><div class="list-title">Тренировка №${item.session_id}</div><div class="list-sub">Запись ${dateTime(item.booking_date)}</div></div>${statusBadge(item.status)}</div>`).join("")}</div>`;
+  return `<div class="list-stack">${rows.map((item) => {
+    const status = item.workflow_status || item.status;
+    const controls = status === "reschedule_offered"
+      ? `<button class="button button-primary button-small" data-action="answer-reschedule" data-id="${item.booking_id}" data-accept="true">Принять</button><button class="button button-secondary button-small" data-action="answer-reschedule" data-id="${item.booking_id}" data-accept="false">Отклонить</button>`
+      : ["pending", "confirmed"].includes(status)
+        ? `<button class="button button-secondary button-small" data-action="cancel-booking-request" data-id="${item.booking_id}">Отменить</button>`
+        : "";
+    return `<div class="list-row"><div class="metric-icon">${icon("schedule")}</div><div class="list-main"><div class="list-title">${escapeHtml(item.title || `Тренировка №${item.session_id}`)}</div><div class="list-sub">${dateTime(item.starts_at || item.booking_date, { hour: "2-digit", minute: "2-digit" })}${item.hall ? ` · ${escapeHtml(item.hall)}` : ""}${item.reason ? ` · ${escapeHtml(item.reason)}` : ""}</div></div>${statusBadge(status)}${controls}</div>`;
+  }).join("")}</div>`;
+}
+
+async function clientBookingHistory() {
+  const [legacy, requests] = await Promise.all([
+    api("/me/bookings"), api("/me/booking-requests"),
+  ]);
+  const seen = new Set(requests.map((item) => item.booking_id));
+  const historic = legacy.filter((item) => !seen.has(item.booking_id)).map((item) => ({
+    ...item, workflow_status: item.status,
+  }));
+  return [...requests, ...historic].sort((left, right) =>
+    new Date(right.starts_at || right.booking_date) - new Date(left.starts_at || left.booking_date),
+  );
+}
+
+function notificationRows(rows) {
+  if (!rows.length) return emptyState("Уведомлений пока нет", "Здесь появятся ответы клуба по вашим заявкам.");
+  return `<div class="list-stack">${rows.map((item) => `<div class="list-row notification-row${item.read_at ? "" : " unread"}">
+    <div class="metric-icon">${icon(item.category === "membership" ? "memberships" : "notification")}</div>
+    <div class="list-main"><div class="list-title">${escapeHtml(item.title)}</div><div class="list-sub">${escapeHtml(item.message)}</div><div class="list-sub">${dateTime(item.created_at, { year: "numeric", hour: "2-digit", minute: "2-digit" })}</div></div>
+    ${item.read_at ? "" : `<button class="button button-secondary button-small" data-action="read-notification" data-id="${item.notification_id}">Прочитано</button>`}
+  </div>`).join("")}</div>`;
 }
 
 async function clientsPage() {
@@ -702,12 +755,24 @@ async function trainersPage() {
 
 async function membershipsPage() {
   if (state.profile.role === "client") {
-    const [owned, plans] = await Promise.all([api("/me/memberships"), api("/memberships?limit=100&offset=0")]);
-    return `${heading("Мой профиль", "Мои абонементы", "Действующие тарифы и оставшиеся посещения.")}
-      <div class="cards-grid">${owned.map((item) => {
+    const [owned, plans, requests] = await Promise.all([
+      api("/me/memberships"), api("/memberships?limit=100&offset=0"),
+      api("/me/membership-requests"),
+    ]);
+    const ownedCards = owned.map((item) => {
         const plan = plans.find((entry) => entry.membership_id === item.membership_id);
-        return `<article class="plan-card${item.status === "active" ? " featured" : ""}"><div class="plan-name">${escapeHtml(plan?.name || `Абонемент №${item.client_membership_id}`)}</div><div class="plan-price">${item.remaining_visits}<span> посещений осталось</span></div><div class="plan-divider"></div><div class="plan-feature">Действует с ${dateLong(item.start_date)}</div><div class="plan-feature">До ${dateLong(item.end_date)}</div><div style="margin-top:auto">${statusBadge(item.status)}</div></article>`;
-      }).join("") || emptyState("У вас пока нет абонемента", "Обратитесь к администратору клуба, чтобы оформить тариф.")}</div>`;
+        return `<article class="plan-card${item.status === "active" ? " featured" : ""}"><div class="plan-name">${escapeHtml(plan?.name || `Абонемент №${item.client_membership_id}`)}</div><div class="plan-price">${item.remaining_visits}<span> посещений осталось</span></div><div class="plan-divider"></div><div class="plan-feature">Действует с ${dateLong(item.start_date)}</div><div class="plan-feature">До ${dateLong(item.end_date)}</div><div style="margin-top:auto">${statusBadge(item.status)} <span class="field-hint">Оплата учтена в клубе</span></div></article>`;
+      }).join("");
+    const pendingPlans = new Set(requests.filter((item) => item.status === "pending").map((item) => item.membership_id));
+    const catalog = plans.map((plan) => `<article class="plan-card">
+      <div class="plan-name">${escapeHtml(plan.name)}</div><div class="plan-price">${money(plan.price)}<span> за тариф</span></div>
+      <div class="plan-divider"></div><div class="plan-feature">${plan.visit_count} посещений</div><div class="plan-feature">${plan.duration_days} дней действия</div>
+      <button class="button button-primary button-small" data-action="request-membership" data-id="${plan.membership_id}"${pendingPlans.has(plan.membership_id) ? " disabled" : ""}>${pendingPlans.has(plan.membership_id) ? "Заявка отправлена" : "Оформить в клубе"}</button>
+    </article>`).join("");
+    const requestsMarkup = requests.length ? `<section class="panel"><div class="panel-heading"><div><h3>Заявки на абонементы</h3><p>Оплата фиксируется сотрудником клуба после её получения.</p></div></div><div class="list-stack">${requests.map((item) => `<div class="list-row"><div class="list-main"><div class="list-title">${escapeHtml(item.membership_name)} · ${money(item.price)}</div><div class="list-sub">${dateTime(item.created_at)}${item.reason ? ` · ${escapeHtml(item.reason)}` : ""}</div></div>${statusBadge(item.status)}</div>`).join("")}</div></section>` : "";
+    return `${heading("Мой профиль", "Абонементы и оплата", "Проверьте остаток посещений или отправьте заявку на оформление тарифа.")}
+      <h3 class="section-title">Мои абонементы</h3><div class="cards-grid">${ownedCards || emptyState("У вас пока нет абонемента", "Выберите тариф ниже — администратор подтвердит оплату в клубе.")}</div>
+      ${requestsMarkup}<h3 class="section-title">Тарифы клуба</h3><div class="cards-grid">${catalog || emptyState("Тарифы не добавлены", "Обратитесь к администратору клуба.")}</div>`;
   }
   const plans = await api("/memberships?limit=100&offset=0");
   const canEdit = state.profile.role === "admin";
@@ -721,12 +786,77 @@ async function membershipsPage() {
     <div class="cards-grid">${cards || emptyState("Тарифы не добавлены", "Создайте первый тариф в панели администратора.")}</div>`;
 }
 
+async function requestsPage() {
+  const [bookings, confirmed, memberships] = await Promise.all([
+    api("/staff/booking-requests?status=pending"),
+    api("/staff/booking-requests?status=confirmed"),
+    api("/staff/membership-requests?status=pending"),
+  ]);
+  const bookingRows = bookings.map((item) => `<tr>
+    <td><div class="table-primary">${escapeHtml(item.client_name)}</div><div class="table-secondary">${escapeHtml(item.client_phone || "Телефон не указан")}</div></td>
+    <td><div class="table-primary">${escapeHtml(item.title)}</div><div class="table-secondary">${escapeHtml(item.membership_name)} · ${statusBadge(item.workflow_status)}</div></td>
+    <td>${dateTime(item.starts_at, { year: "numeric", hour: "2-digit", minute: "2-digit" })}<div class="table-secondary">${escapeHtml(item.hall)}</div></td>
+    <td><div class="table-actions"><button class="button button-primary button-small" data-action="approve-booking" data-id="${item.booking_id}">Подтвердить</button>
+      <button class="button button-secondary button-small" data-action="offer-reschedule" data-id="${item.booking_id}" data-session="${item.session_id}">Перенести</button>
+      <button class="button button-danger button-small" data-action="reject-booking" data-id="${item.booking_id}">Отклонить</button>
+      <button class="button button-secondary button-small" data-action="booking-history" data-id="${item.booking_id}">История</button></div></td>
+  </tr>`).join("");
+  const membershipRowsMarkup = memberships.map((item) => `<tr>
+    <td><div class="table-primary">${escapeHtml(item.client_name || `Клиент #${item.user_id}`)}</div><div class="table-secondary">${escapeHtml(item.client_phone || "Телефон не указан")}</div></td>
+    <td><div class="table-primary">${escapeHtml(item.membership_name)}</div><div class="table-secondary">${item.visit_count} посещений · ${item.duration_days} дней</div></td>
+    <td>${money(item.price)}<div class="table-secondary">${dateTime(item.created_at)}</div></td>
+    <td><div class="table-actions"><button class="button button-primary button-small" data-action="approve-membership-request" data-id="${item.request_id}" data-name="${escapeHtml(item.client_name || `Клиент #${item.user_id}`)}" data-plan="${escapeHtml(item.membership_name)}" data-price="${escapeHtml(item.price)}">Оплата получена</button>
+      <button class="button button-danger button-small" data-action="reject-membership-request" data-id="${item.request_id}">Отклонить</button></div></td>
+  </tr>`).join("");
+  const upcoming = confirmed.filter((item) => new Date(item.starts_at) > new Date());
+  const confirmedRows = upcoming.map((item) => `<tr>
+    <td><div class="table-primary">${escapeHtml(item.client_name)}</div><div class="table-secondary">${escapeHtml(item.client_phone || "Телефон не указан")}</div></td>
+    <td><div class="table-primary">${escapeHtml(item.title)}</div><div class="table-secondary">${escapeHtml(item.membership_name)}</div></td>
+    <td>${dateTime(item.starts_at, { year: "numeric", hour: "2-digit", minute: "2-digit" })}<div class="table-secondary">${escapeHtml(item.hall)}</div></td>
+    <td><div class="table-actions"><button class="button button-secondary button-small" data-action="offer-reschedule" data-id="${item.booking_id}" data-session="${item.session_id}">Перенести</button>
+      <button class="button button-danger button-small" data-action="cancel-staff-booking" data-id="${item.booking_id}">Отменить</button>
+      <button class="button button-secondary button-small" data-action="booking-history" data-id="${item.booking_id}">История</button></div></td>
+  </tr>`).join("");
+  return `${heading("Работа клуба", "Заявки клиентов", "Подтвердите места в расписании, переносы и фактически полученную оплату.")}
+    <section class="table-panel request-section"><div class="table-toolbar"><div class="table-toolbar-title">Заявки на тренировку · ${bookings.length}</div></div>
+      <div class="table-scroll"><table><thead><tr><th>Клиент</th><th>Занятие и абонемент</th><th>Дата и зал</th><th>Действия</th></tr></thead><tbody>${bookingRows || `<tr><td colspan="4">${emptyState("Новых заявок нет", "Заявки клиентов появятся здесь.")}</td></tr>`}</tbody></table></div></section>
+    <section class="table-panel request-section"><div class="table-toolbar"><div class="table-toolbar-title">Подтверждённые записи · ${upcoming.length}</div></div>
+      <div class="table-scroll"><table><thead><tr><th>Клиент</th><th>Занятие и абонемент</th><th>Дата и зал</th><th>Действия</th></tr></thead><tbody>${confirmedRows || `<tr><td colspan="4">${emptyState("Ближайших записей нет", "Подтверждённые предстоящие занятия появятся здесь.")}</td></tr>`}</tbody></table></div></section>
+    <section class="table-panel request-section"><div class="table-toolbar"><div class="table-toolbar-title">Заявки на абонемент · ${memberships.length}</div></div>
+      <div class="table-scroll"><table><thead><tr><th>Клиент</th><th>Тариф</th><th>К оплате</th><th>Действия</th></tr></thead><tbody>${membershipRowsMarkup || `<tr><td colspan="4">${emptyState("Заявок на абонементы нет", "Новые запросы на оформление тарифа появятся здесь.")}</td></tr>`}</tbody></table></div></section>`;
+}
+
+async function notificationsPage() {
+  const items = await api("/notifications");
+  return `${heading("Обмен с клубом", "Уведомления", "Подтверждения, изменения расписания и ответы по вашим заявкам.")}
+    <section class="panel">${notificationRows(items)}</section>`;
+}
+
+async function refreshNotificationBadge() {
+  if (!state.profile) return;
+  try {
+    const items = await api("/notifications");
+    state.notificationCount = items.filter((item) => !item.read_at).length;
+    state.notificationErrorShown = false;
+    const badge = document.querySelector(".notification-count");
+    if (badge) {
+      badge.textContent = String(state.notificationCount);
+      badge.hidden = state.notificationCount === 0;
+    }
+  } catch (error) {
+    if (!state.notificationErrorShown) {
+      state.notificationErrorShown = true;
+      toast(`Не удалось обновить уведомления: ${error.message}`, "error");
+    }
+  }
+}
+
 async function visitsPage() {
   if (state.profile.role === "client") {
-    const [bookings, visits] = await Promise.all([api("/me/bookings"), api("/me/visits")]);
+    const [bookings, visits] = await Promise.all([clientBookingHistory(), api("/me/visits")]);
     return `${heading("Личный кабинет", "Мои посещения", "История записей, тренировок и посещений.")}
-      <section class="panel">${visitTable(visits)}
-      <div class="list-stack" style="margin-top:14px">${clientBookingRows(bookings)}</div></section>`;
+      <section class="panel"><h3 class="section-title">История посещений</h3>${visitTable(visits)}
+      <h3 class="section-title">Мои записи и заявки</h3>${clientBookingRows(bookings)}</section>`;
   }
   if (state.profile.role === "trainer") return trainerDashboard();
   const from = document.getElementById("visit-from")?.value || "";
@@ -771,12 +901,12 @@ async function schedulePage() {
 
 function sessionRow(session, options = {}) {
   const controls = options.isClient
-    ? `<button class="button button-primary button-small" data-action="book-session" data-id="${session.id}"${session.free_seats < 1 ? " disabled" : ""}>Записаться</button>`
+    ? `<button class="button button-primary button-small" data-action="book-session" data-id="${session.id}"${session.free_seats < 1 || session.hall_available === false ? " disabled" : ""}>${session.hall_available === false ? "Зал закрыт" : "Записаться"}</button>`
     : options.isAdmin
       ? `<div class="table-actions"><button class="button button-secondary button-small" data-action="edit-session" data-id="${session.id}">Изменить</button><button class="button button-danger button-small" data-action="delete-session" data-id="${session.id}">${icon("trash")}</button></div>`
       : "—";
   return `<tr><td><div class="table-primary">${escapeHtml(session.title)}</div><div class="table-secondary">${escapeHtml(session.class_type)} · ${session.duration_min} мин.</div></td>
-    <td>${escapeHtml(session.trainer)}</td><td>${dateTime(session.starts_at, { year: "numeric", hour: "2-digit", minute: "2-digit" })}</td><td>${escapeHtml(session.hall)}</td>
+    <td>${escapeHtml(session.trainer)}</td><td>${dateTime(session.starts_at, { year: "numeric", hour: "2-digit", minute: "2-digit" })}</td><td>${escapeHtml(session.hall)}${session.hall_available === false ? `<div class="table-secondary">${escapeHtml(session.hall_unavailable_reason || "Временно закрыт")}</div>` : ""}</td>
     <td><span class="badge ${session.free_seats > 0 ? "badge-active" : "badge-cancelled"}">${session.free_seats} мест</span></td><td>${controls}</td></tr>`;
 }
 
@@ -829,7 +959,7 @@ function referenceSection(kind, items) {
   const resource = referenceResources[kind];
   const rows = items.map((item) => {
     const detail = kind === "halls"
-      ? `${item.capacity} мест${item.description ? ` · ${escapeHtml(item.description)}` : ""}`
+      ? `${item.capacity} мест · ${item.is_available ? "доступен" : `закрыт${item.unavailable_reason ? `: ${escapeHtml(item.unavailable_reason)}` : ""}`}${item.description ? ` · ${escapeHtml(item.description)}` : ""}`
       : kind === "class-types" ? escapeHtml(item.description || "Описание не задано") : "Доступно для занятий клуба";
     return `<tr><td class="table-primary">${escapeHtml(item.name)}</td><td>${detail}</td><td><div class="table-actions">
       <button class="button button-secondary button-small" data-action="edit-reference" data-kind="${kind}" data-id="${item[resource.key]}">${icon("edit")} Изменить</button>
@@ -851,6 +981,8 @@ async function openReferenceModal(kind, id = null) {
   } else if (kind === "halls") {
     fields = `${field("Название зала", "name", item?.name || "", "text", { wide: true, max: 100 })}
       ${field("Вместимость, человек", "capacity", item?.capacity || "", "number")}
+      ${field("Доступность", "is_available", String(item?.is_available ?? true), "text", { choices: [["true", "Доступен"], ["false", "Закрыт на обслуживание"]] })}
+      ${field("Причина закрытия", "unavailable_reason", item?.unavailable_reason || "", "text", { wide: true, required: false, max: 500 })}
       ${field("Описание и размещение", "description", item?.description || "", "text", { wide: true, required: false })}`;
   } else {
     fields = `${field("Название типа занятия", "name", item?.name || "", "text", { wide: true, max: 100 })}
@@ -864,6 +996,10 @@ async function openReferenceModal(kind, id = null) {
     async (values) => {
       const body = { ...values };
       if (kind === "halls") body.capacity = Number(values.capacity);
+      if (kind === "halls") {
+        body.is_available = values.is_available === "true";
+        body.unavailable_reason = body.is_available ? null : values.unavailable_reason.trim();
+      }
       if (id) await api(`${resource.endpoint}/${id}`, { method: "PATCH", body });
       else await api(resource.endpoint, { method: "POST", body });
       toast(id ? "Справочник обновлён" : "Запись добавлена");
@@ -1083,6 +1219,84 @@ async function refreshProfile() {
   renderShell();
 }
 
+function bookingActionMessage(error) {
+  const errorBox = document.getElementById("modal-error");
+  if (errorBox) {
+    errorBox.textContent = error.message;
+    errorBox.style.display = "block";
+  } else {
+    toast(error.message, "error");
+  }
+}
+
+function openRejectBookingModal(bookingId) {
+  modal("Отклонить заявку", "Клиент получит уведомление с причиной.", field(
+    "Причина", "reason", "", "text", { wide: true, required: false, max: 500 },
+  ), "Отклонить", async (values) => {
+    await api(`/staff/booking-requests/${bookingId}/reject`, {
+      method: "POST", body: { reason: values.reason || null },
+    });
+    closeModal();
+    toast("Заявка отклонена, клиент уведомлён");
+    await renderPage();
+    await refreshNotificationBadge();
+  });
+}
+
+async function openRescheduleModal(bookingId, currentSessionId) {
+  const result = await api("/sessions?limit=100&offset=0");
+  const future = result.items.filter((item) =>
+    item.id !== currentSessionId && new Date(item.starts_at) > new Date() && item.free_seats > 0,
+  );
+  if (!future.length) {
+    toast("Нет других занятий со свободными местами.", "error");
+    return;
+  }
+  const choices = future.map((item) => [
+    item.id,
+    `${dateTime(item.starts_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${item.title} · ${item.hall} · ${item.free_seats} мест`,
+  ]);
+  modal("Предложить перенос", "Новое время займёт место до ответа клиента.", `
+    ${field("Новое занятие", "session_id", choices[0][0], "text", { choices, wide: true })}
+    ${field("Комментарий клиенту", "reason", "", "text", { wide: true, required: false, max: 500 })}
+  `, "Отправить предложение", async (values) => {
+    await api(`/staff/booking-requests/${bookingId}/reschedule`, {
+      method: "POST", body: { session_id: Number(values.session_id), reason: values.reason || null },
+    });
+    closeModal();
+    toast("Предложение о переносе отправлено клиенту");
+    await renderPage();
+    await refreshNotificationBadge();
+  }, true);
+}
+
+async function openMembershipApprovalModal(button) {
+  const requestId = Number(button.dataset.id);
+  const fields = `
+    <p class="form-note field-wide">Подтвердите только оплату, уже полученную клубом: ${escapeHtml(button.dataset.plan)} · ${money(button.dataset.price)}.</p>
+    ${field("Способ оплаты", "method", "cash", "text", { choices: [["cash", "Наличные"], ["card", "Банковская карта"], ["transfer", "Перевод"]] })}
+    ${field("Номер чека или комментарий", "reference", "", "text", { required: false, max: 200 })}
+  `;
+  modal("Подтвердить оплату", `Клиент: ${button.dataset.name}`, fields, "Зафиксировать оплату", async (values) => {
+    await api(`/staff/membership-requests/${requestId}/approve`, {
+      method: "POST", body: { method: values.method, reference: values.reference || null },
+    });
+    closeModal();
+    toast("Оплата и абонемент зарегистрированы, клиент уведомлён");
+    await renderPage();
+    await refreshNotificationBadge();
+  });
+}
+
+async function showBookingHistory(bookingId) {
+  const history = await api(`/staff/booking-requests/${bookingId}/history`);
+  const rows = history.map((item) => `<div class="history-entry">
+    <div class="history-entry-title">${statusBadge(item.new_status)}</div>
+    <div class="list-sub">${dateTime(item.created_at, { year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(item.details || "Изменение статуса")}</div>
+  </div>`).join("");
+  modal("История записи", `Запись №${bookingId}`, rows || emptyState("История пуста", "События появятся после отправки заявки."), "Закрыть", async () => closeModal());
+}
+
 async function handleAction(button) {
   const action = button.dataset.action;
   const id = Number(button.dataset.id);
@@ -1139,6 +1353,67 @@ async function handleAction(button) {
     await api(`/staff/visits/${id}/attendance?outcome=${button.dataset.outcome}`, { method: "PUT" });
     toast(button.dataset.outcome === "attended" ? "Посещение отмечено" : "Неявка зафиксирована");
     await renderPage();
+    await refreshNotificationBadge();
+  } else if (action === "request-membership") {
+    await api("/me/membership-requests", { method: "POST", body: { membership_id: id } });
+    toast("Заявка на абонемент отправлена. Оплату подтвердит сотрудник клуба.");
+    await renderPage();
+    await refreshNotificationBadge();
+  } else if (action === "cancel-booking-request") {
+    if (!window.confirm("Отменить запись? Свободное место и посещение по абонементу будут восстановлены по правилам клуба.")) return;
+    await api(`/me/booking-requests/${id}`, { method: "DELETE" });
+    toast("Запись отменена");
+    await renderPage();
+    await refreshNotificationBadge();
+  } else if (action === "answer-reschedule") {
+    const accept = button.dataset.accept === "true";
+    await api(`/me/booking-requests/${id}/reschedule-response`, {
+      method: "POST", body: { accept },
+    });
+    toast(accept ? "Новое время подтверждено" : "Предложение отклонено");
+    await renderPage();
+    await refreshNotificationBadge();
+  } else if (action === "read-notification") {
+    await api(`/notifications/${id}/read`, { method: "PUT" });
+    await renderPage();
+    await refreshNotificationBadge();
+  } else if (action === "approve-booking") {
+    await api(`/staff/booking-requests/${id}/approve`, { method: "POST" });
+    toast("Запись подтверждена, посещение списано");
+    await renderPage();
+    await refreshNotificationBadge();
+  } else if (action === "reject-booking") {
+    openRejectBookingModal(id);
+  } else if (action === "cancel-staff-booking") {
+    modal("Отменить запись", "Клиент получит уведомление с причиной отмены.", field(
+      "Причина отмены", "reason", "", "text", { wide: true, required: false, max: 500 },
+    ), "Отменить запись", async (values) => {
+      await api(`/staff/booking-requests/${id}/cancel`, {
+        method: "POST", body: { reason: values.reason || null },
+      });
+      closeModal();
+      toast("Запись отменена, клиент уведомлён");
+      await renderPage();
+      await refreshNotificationBadge();
+    });
+  } else if (action === "offer-reschedule") {
+    await openRescheduleModal(id, Number(button.dataset.session));
+  } else if (action === "booking-history") {
+    await showBookingHistory(id);
+  } else if (action === "approve-membership-request") {
+    await openMembershipApprovalModal(button);
+  } else if (action === "reject-membership-request") {
+    modal("Отклонить заявку на абонемент", "Клиент увидит причину отказа.", field(
+      "Причина", "reason", "", "text", { wide: true, required: false, max: 500 },
+    ), "Отклонить", async (values) => {
+      await api(`/staff/membership-requests/${id}/reject`, {
+        method: "POST", body: { reason: values.reason || null },
+      });
+      closeModal();
+      toast("Заявка отклонена, клиент уведомлён");
+      await renderPage();
+      await refreshNotificationBadge();
+    });
   } else if (action === "apply-visit-filter" || action === "apply-finance-filter" || action === "apply-schedule-filter") {
     await renderPage();
   } else if (action === "clear-visit-filter") {
@@ -1172,11 +1447,12 @@ async function handleAction(button) {
       return;
     }
     const choices = active.map((item) => [item.client_membership_id, `Абонемент №${item.client_membership_id} · ${item.remaining_visits} посещ.`]);
-    modal("Запись на тренировку", "Выберите действующий абонемент.", field("Абонемент", "client_membership_id", choices[0][0], "text", { choices }), "Записаться", async (values) => {
-      await api("/me/bookings", { method: "POST", body: { session_id: id, client_membership_id: Number(values.client_membership_id) } });
-      toast("Вы записаны на тренировку");
+    modal("Заявка на тренировку", "Выберите подходящий абонемент. Место подтвердит сотрудник клуба.", field("Абонемент", "client_membership_id", choices[0][0], "text", { choices }), "Отправить заявку", async (values) => {
+      await api("/me/booking-requests", { method: "POST", body: { session_id: id, client_membership_id: Number(values.client_membership_id) } });
+      toast("Заявка отправлена. Мы уведомим вас после ответа клуба.");
       closeModal();
       await renderPage();
+      await refreshNotificationBadge();
     });
   } else if (action === "new-user") {
     await openUserModal();

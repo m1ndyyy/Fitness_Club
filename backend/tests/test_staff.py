@@ -75,7 +75,9 @@ def staff_db(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
                 hall_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
                 capacity INTEGER NOT NULL,
-                description TEXT
+                description TEXT,
+                is_available BOOLEAN NOT NULL DEFAULT 1,
+                unavailable_reason TEXT
             )
         """)
         connection.exec_driver_sql("""
@@ -122,6 +124,54 @@ def staff_db(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
                 method TEXT NOT NULL CHECK(method IN ('cash','card','transfer')),
                 status TEXT NOT NULL CHECK(status IN ('paid','refunded')),
                 reference TEXT
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE BOOKING_WORKFLOW (
+                booking_id INTEGER PRIMARY KEY,
+                status TEXT NOT NULL,
+                reason TEXT,
+                original_session_id INTEGER,
+                proposed_session_id INTEGER,
+                previous_status TEXT,
+                updated_at DATETIME NOT NULL
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE BOOKING_HISTORY (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_id INTEGER NOT NULL,
+                actor_id INTEGER,
+                old_status TEXT,
+                new_status TEXT NOT NULL,
+                details TEXT,
+                created_at DATETIME NOT NULL
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE MEMBERSHIP_REQUEST (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                membership_id INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                client_membership_id INTEGER,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME NOT NULL
+            )
+        """)
+        connection.exec_driver_sql("""
+            CREATE TABLE NOTIFICATION (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                booking_id INTEGER,
+                membership_request_id INTEGER,
+                created_at DATETIME NOT NULL,
+                read_at DATETIME,
+                dedupe_key TEXT UNIQUE
             )
         """)
         for login, name, email, phone, role in [

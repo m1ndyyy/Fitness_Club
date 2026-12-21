@@ -24,23 +24,32 @@ DATA = {
 def schema(db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.api.routes.schedule.get_engine", lambda: db)
     with db.begin() as conn:
-        for sql in [
+        for sql in (
             "CREATE TABLE SCHEDULE (schedule_id INTEGER PRIMARY KEY, name TEXT, created_at DATETIME)",
             "CREATE TABLE TRAINER (trainer_id INTEGER PRIMARY KEY, user_id INT, specialization TEXT, experience_years INT)",
             "DELETE FROM HALL",
             "CREATE TABLE CLASS_TYPE (type_id INTEGER PRIMARY KEY, name TEXT, description TEXT)",
-            "ALTER TABLE MEMBERSHIP ADD COLUMN name TEXT DEFAULT 'Базовый'",
-            "ALTER TABLE MEMBERSHIP ADD COLUMN price DECIMAL(10,2) DEFAULT 100",
             "DELETE FROM CLASS_SESSION",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN trainer_id INT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN description TEXT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN photo_url TEXT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN type_id INT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN schedule_id INT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN duration_min INT",
-            "ALTER TABLE CLASS_SESSION ADD COLUMN title TEXT",
-        ]:
+        ):
             conn.exec_driver_sql(sql)
+        for table_name, column_name, definition in [
+            ("MEMBERSHIP", "name", "TEXT DEFAULT 'Базовый'"),
+            ("MEMBERSHIP", "price", "DECIMAL(10,2) DEFAULT 100"),
+            ("CLASS_SESSION", "trainer_id", "INT"),
+            ("CLASS_SESSION", "description", "TEXT"),
+            ("CLASS_SESSION", "photo_url", "TEXT"),
+            ("CLASS_SESSION", "type_id", "INT"),
+            ("CLASS_SESSION", "schedule_id", "INT"),
+            ("CLASS_SESSION", "duration_min", "INT"),
+            ("CLASS_SESSION", "title", "TEXT"),
+        ]:
+            columns = {
+                row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table_name})")
+            }
+            if column_name not in columns:
+                conn.exec_driver_sql(
+                    f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}"
+                )
 
 
 @pytest.fixture
@@ -120,6 +129,48 @@ async def test_admin_reservation(client: httpx.AsyncClient, session: dict) -> No
     day = session["start_at"][:10]
     listing = await client.get("/api/v1/sessions", params={"date": day, "trainer_id": 1})
     assert listing.json()["items"][0]["free_seats"] == 5
+
+
+async def test_closing_hall_blocks_booking_and_notifies_reserved_clients(
+    client: httpx.AsyncClient, session: dict,
+) -> None:
+    membership = await client.post(ROOT + "memberships", json={
+        "name": "Старт", "price": "1200.00", "visit_count": 8, "duration_days": 30,
+    }, headers=ADMIN)
+    assert membership.status_code == 201
+    created_session = await client.post(ROOT + "sessions", json=session, headers=ADMIN)
+    assert created_session.status_code == 201
+    session_id = created_session.json()["session_id"]
+    card_id = await buy(client)
+    request = await client.post(
+        "/api/v1/me/booking-requests", headers=auth(1),
+        json={"session_id": session_id, "client_membership_id": card_id},
+    )
+    assert request.status_code == 201
+
+    closed = await client.patch(
+        ROOT + "halls/1",
+        headers=ADMIN,
+        json={"is_available": False, "unavailable_reason": "Плановое обслуживание"},
+    )
+    assert closed.status_code == 200
+    assert closed.json()["is_available"] is False
+    schedule = await client.get(f"/api/v1/sessions/{session_id}")
+    assert schedule.json()["hall_available"] is False
+    assert schedule.json()["free_seats"] == 0
+
+    another_card = await buy(client, user=2)
+    rejected = await client.post(
+        "/api/v1/me/booking-requests", headers=auth(2),
+        json={"session_id": session_id, "client_membership_id": another_card},
+    )
+    assert rejected.status_code == 409
+    notifications = (await client.get("/api/v1/notifications", headers=auth(1))).json()
+    assert any(
+        item["category"] == "schedule"
+        and "Плановое обслуживание" in item["message"]
+        for item in notifications
+    )
 
 
 @pytest.mark.parametrize("user", [None, 1, 4])

@@ -73,6 +73,26 @@ def initialize_database(
     with closing(sqlite3.connect(database_file)) as connection:
         with connection:
             connection.execute("PRAGMA foreign_keys = ON")
+            migrations = (
+                ("BOOKING_WORKFLOW", "proposed_session_id",
+                 "INTEGER REFERENCES CLASS_SESSION(session_id)"),
+                ("HALL", "is_available", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("HALL", "unavailable_reason", "TEXT"),
+                ("NOTIFICATION", "dedupe_key", "TEXT"),
+            )
+            for table, column, definition in migrations:
+                exists = connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (table,),
+                ).fetchone()
+                if exists:
+                    columns = {
+                        row[1] for row in connection.execute(f"PRAGMA table_info({table})")
+                    }
+                    if column not in columns:
+                        connection.execute(
+                            f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
+                        )
             connection.executescript(schema)
 
 

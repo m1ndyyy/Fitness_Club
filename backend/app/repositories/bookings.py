@@ -13,9 +13,11 @@ class Tables:
         metadata = MetaData()
         self.plan = Table("MEMBERSHIP", metadata, autoload_with=engine, resolve_fks=False)
         self.card = Table("CLIENT_MEMBERSHIP", metadata, autoload_with=engine, resolve_fks=False)
+        self.payment = Table("PAYMENT", metadata, autoload_with=engine, resolve_fks=False)
         self.session = Table("CLASS_SESSION", metadata, autoload_with=engine, resolve_fks=False)
         self.hall = Table("HALL", metadata, autoload_with=engine, resolve_fks=False)
         self.booking = Table("BOOKING", metadata, autoload_with=engine, resolve_fks=False)
+        self.workflow = Table("BOOKING_WORKFLOW", metadata, autoload_with=engine, resolve_fks=False)
 
 
 @lru_cache(maxsize=1)
@@ -62,8 +64,19 @@ class Repository:
 
     def occupancy(self, session_id: int, owner: int) -> tuple[int, bool]:
         b = self.t.booking
-        query = select(func.count(), func.count(func.nullif(b.c.user_id, owner))).where(
-            b.c.session_id == session_id, b.c.status != "cancelled"
+        workflow = self.t.workflow
+        query = select(
+            func.count(b.c.booking_id),
+            func.count(func.nullif(b.c.user_id, owner)),
+        ).select_from(b.outerjoin(
+            workflow, workflow.c.booking_id == b.c.booking_id,
+        )).where(
+            b.c.status != "cancelled",
+            (b.c.session_id == session_id)
+            | (
+                (workflow.c.status == "reschedule_offered")
+                & (workflow.c.proposed_session_id == session_id)
+            ),
         )
         total, others = self.conn.execute(query).one()
         return total, total != others
@@ -87,6 +100,20 @@ class Repository:
         result = self.conn.execute(query.values(remaining_visits=c.c.remaining_visits + delta))
         if result.rowcount != 1:
             raise SQLAlchemyError("Баланс не обновлён")
+
+    def membership_paid(self, card: RowMapping) -> bool:
+        c = self.t.card
+        plan = self.t.plan
+        price = self.conn.scalar(select(plan.c.price).where(
+            plan.c.membership_id == card.membership_id,
+        ))
+        if price is None or price <= 0:
+            return True
+        paid = self.conn.scalar(select(func.count()).select_from(self.t.payment).where(
+            self.t.payment.c.client_membership_id == card.client_membership_id,
+            self.t.payment.c.status == "paid",
+        )) or 0
+        return paid > 0
 
     def cancel(self, key: int) -> None:
         b = self.t.booking

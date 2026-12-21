@@ -5,7 +5,10 @@ from app.repositories.users import users
 
 trainer = table("TRAINER", column("trainer_id"), column("user_id"),
                 column("specialization"), column("experience_years"))
-hall = table("HALL", column("hall_id"), column("name"), column("capacity"), column("description"))
+hall = table(
+    "HALL", column("hall_id"), column("name"), column("capacity"), column("description"),
+    column("is_available"), column("unavailable_reason"),
+)
 class_type = table("CLASS_TYPE", column("type_id"), column("name"), column("description"))
 membership = table("MEMBERSHIP", column("membership_id"), column("name"),
                    column("price", Numeric(10, 2)), column("visit_count"), column("duration_days"))

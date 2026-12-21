@@ -118,6 +118,8 @@ async def test_card_status(client: httpx.AsyncClient, db: Engine, change: str, e
 
 @pytest.mark.parametrize("key", [None, "purchase-one"])
 async def test_purchase_retries(client: httpx.AsyncClient, db: Engine, key: str | None) -> None:
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE MEMBERSHIP SET price=0")
     headers = auth(1)
     if key:
         headers["Idempotency-Key"] = key
@@ -137,7 +139,12 @@ async def test_purchase_retries(client: httpx.AsyncClient, db: Engine, key: str 
 
 
 async def test_retry_timeout(client: httpx.AsyncClient, db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE MEMBERSHIP SET price=0")
     monkeypatch.setattr("app.services.bookings.monotonic", lambda: 10)
-    original = await buy(client)
+    original_response = await client.post(CARDS, headers=auth(1), json={"membership_id": 1})
+    original = original_response.json()
     monkeypatch.setattr("app.services.bookings.monotonic", lambda: 16)
-    assert await buy(client) != original
+    retry = await client.post(CARDS, headers=auth(1), json={"membership_id": 1})
+    assert retry.status_code == 201
+    assert retry.json() != original

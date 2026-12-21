@@ -337,10 +337,11 @@ DATABASE_URL=mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Se
 и паролю на главной странице приложения.
 
 Для ранее существовавшей БД, созданной до добавления финансов и роли тренера, выполните
-аддитивную миграцию из папки `backend`:
+аддитивные миграции из папки `backend` по порядку:
 
 ```powershell
 sqlcmd -S ".\SQLEXPRESS" -E -C -i .\migrations\001_payments_and_trainer_role.sql
+sqlcmd -S ".\SQLEXPRESS" -E -C -i .\migrations\002_client_booking_workflows.sql
 ```
 
 Обычные тесты работают на SQLite. `tests/test_sqlserver.py` требует отдельную заполненную

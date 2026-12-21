@@ -70,7 +70,44 @@ def test_initialize_database_creates_full_schema_and_is_idempotent(
             "CLASS_SESSION",
             "BOOKING",
             "REVIEW",
+            "BOOKING_WORKFLOW",
+            "BOOKING_HISTORY",
+            "MEMBERSHIP_REQUEST",
+            "NOTIFICATION",
         } <= tables
+
+
+def test_initialize_database_upgrades_existing_workflow_hall_and_notification_tables(
+    tmp_path: Path,
+) -> None:
+    database_file = tmp_path / "existing.sqlite3"
+    with sqlite3.connect(database_file) as connection:
+        connection.executescript("""
+            CREATE TABLE BOOKING_WORKFLOW (
+                booking_id INTEGER PRIMARY KEY, status TEXT, updated_at DATETIME
+            );
+            CREATE TABLE HALL (
+                hall_id INTEGER PRIMARY KEY, name TEXT, capacity INTEGER, description TEXT
+            );
+            CREATE TABLE NOTIFICATION (
+                notification_id INTEGER PRIMARY KEY, user_id INTEGER, category TEXT,
+                title TEXT, message TEXT, booking_id INTEGER, membership_request_id INTEGER,
+                created_at DATETIME, read_at DATETIME
+            );
+            INSERT INTO HALL (hall_id, name, capacity) VALUES (1, 'Зал А', 12);
+        """)
+
+    initialize_database(database_file, SCHEMA_FILE)
+
+    with sqlite3.connect(database_file) as connection:
+        columns = {
+            table: {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+            for table in ("BOOKING_WORKFLOW", "HALL", "NOTIFICATION")
+        }
+        assert "proposed_session_id" in columns["BOOKING_WORKFLOW"]
+        assert {"is_available", "unavailable_reason"} <= columns["HALL"]
+        assert "dedupe_key" in columns["NOTIFICATION"]
+        assert connection.execute("SELECT name FROM HALL WHERE hall_id=1").fetchone() == ("Зал А",)
 
 
 def test_sqlite_engine_enables_foreign_keys(

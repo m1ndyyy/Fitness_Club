@@ -15,6 +15,8 @@ class Hall(BaseModel):
     name: str
     capacity: PositiveInt = Field(description="Вместимость зала")
     description: str | None
+    is_available: bool = True
+    unavailable_reason: str | None = None
 
 
 class ClassType(BaseModel):

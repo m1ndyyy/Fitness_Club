@@ -84,11 +84,12 @@ class VisitSummary(BaseModel):
     booking_id: Id
     user_id: Id
     client_name: str
-    client_phone: str
+    client_phone: str | None
     session_id: Id
     title: str
     starts_at: datetime
     status: str
+    workflow_status: str | None = None
     attendance: str
     membership_name: str
 
@@ -132,6 +133,7 @@ class ClientVisitItem(BaseModel):
     starts_at: datetime
     booking_date: datetime
     status: str
+    workflow_status: str | None = None
     attendance: str
 
 

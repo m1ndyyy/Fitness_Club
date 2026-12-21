@@ -55,6 +55,10 @@ def _issue(engine: Engine, owner: int, plan_id: int) -> ClientMembership:
             raise HTTPException(404, "Тариф не найден")
         if plan.duration_days <= 0 or plan.visit_count <= 0:
             raise HTTPException(409, "Тариф недоступен")
+        if plan.price > 0:
+            raise HTTPException(
+                409, "Платный абонемент оформляется по заявке после подтверждения оплаты клубом",
+            )
         today = club_now().date()
         row = db.insert(db.t.card, dict(
             membership_id=plan_id, user_id=owner, start_date=today,
@@ -70,6 +74,8 @@ def reserve(engine: Engine, owner: int, data: Reservation) -> Booking:
         card = db.get(db.t.card, data.client_membership_id, owner, lock=True)
         if session is None or card is None:
             raise HTTPException(404, "Занятие или абонемент не найден")
+        if not db.membership_paid(card):
+            raise HTTPException(409, "Сначала оплатите абонемент и дождитесь подтверждения клуба")
         now = club_now()
         if session.start_at <= now:
             raise HTTPException(409, "Занятие уже началось")
@@ -80,7 +86,7 @@ def reserve(engine: Engine, owner: int, data: Reservation) -> Booking:
         if duplicate:
             raise HTTPException(409, "Вы уже записаны")
         hall = db.get(db.t.hall, session.hall_id, lock=True)
-        if hall is None or occupied >= hall.capacity:
+        if hall is None or not hall.is_available or occupied >= hall.capacity:
             raise HTTPException(409, "Свободных мест нет")
         db.change_balance(data.client_membership_id, -1)
         row = db.book(dict(

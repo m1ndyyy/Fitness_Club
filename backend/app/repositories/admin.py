@@ -30,7 +30,7 @@ def write(engine: Engine, name: str) -> Iterator["Store"]:
     if name == "CLASS_SESSION":
         names.update(["TRAINER", "HALL", "CLASS_TYPE", "SCHEDULE"])
     if name == "HALL":
-        names.add("BOOKING")
+        names.update(["BOOKING", "BOOKING_WORKFLOW", "CLASS_SESSION", "NOTIFICATION"])
     if name == "TRAINER":
         names.add("USERS")
     for item in names:
@@ -69,9 +69,15 @@ class Store:
     def hall_limit(self, key: int) -> int:
         t = table(self.conn.engine, "CLASS_SESSION")
         b = table(self.conn.engine, "BOOKING")
+        workflow = table(self.conn.engine, "BOOKING_WORKFLOW")
+        session_id = func.coalesce(workflow.c.proposed_session_id, b.c.session_id)
         counts = select(func.count().label("occupied")).select_from(
-            t.join(b, t.c.session_id == b.c.session_id)
-        ).where(t.c.hall_id == key, b.c.status == "confirmed").group_by(t.c.session_id).subquery()
+            b.outerjoin(workflow, workflow.c.booking_id == b.c.booking_id)
+            .join(t, t.c.session_id == session_id)
+        ).where(
+            t.c.hall_id == key,
+            b.c.status != "cancelled",
+        ).group_by(t.c.session_id).subquery()
         return self.conn.scalar(select(func.max(counts.c.occupied))) or 0
 
     def candidates(self, values: dict, end: datetime, key: int | None) -> list[RowMapping]:

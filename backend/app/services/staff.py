@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -9,6 +9,7 @@ from app.core.clock import club_now
 from app.core.security import hash_password
 from app.repositories.admin import table
 from app.repositories import staff as repository
+from app.repositories.workflows import tables as workflow_tables
 from app.schemas.staff import MembershipAssignment, PaymentCreate, UserCreate, UserPatch
 
 
@@ -86,9 +87,10 @@ def assign_membership(
     plans = table(engine, "MEMBERSHIP")
     cards = table(engine, "CLIENT_MEMBERSHIP")
     payments = table(engine, "PAYMENT")
+    _, _, _, notifications = workflow_tables(engine)
     with engine.begin() as connection:
         user = connection.execute(select(users).where(
-            users.c.user_id == user_id, users.c.role == "client"
+            users.c.user_id == user_id, func.lower(users.c.role) == "client"
         )).mappings().one_or_none()
         if user is None:
             raise HTTPException(404, "Клиент не найден")
@@ -120,6 +122,12 @@ def assign_membership(
                 status="paid",
             ))
             payment_id = payment_result.inserted_primary_key[0]
+        connection.execute(notifications.insert().values(
+            user_id=user_id, category="membership", title="Абонемент оформлен",
+            message=f"Тариф «{plan.name}» оформлен сотрудником клуба.",
+            booking_id=None, membership_request_id=None,
+            created_at=club_now(), read_at=None,
+        ))
         row = connection.execute(
             select(cards.c.client_membership_id, cards.c.membership_id, plans.c.name,
                    plans.c.price, cards.c.start_date, cards.c.end_date,
@@ -134,6 +142,7 @@ def create_payment(engine: Engine, data: PaymentCreate) -> dict:
     users = table(engine, "USERS")
     cards = table(engine, "CLIENT_MEMBERSHIP")
     payments = table(engine, "PAYMENT")
+    _, _, _, notifications = workflow_tables(engine)
     with engine.begin() as connection:
         card = connection.execute(select(
             cards.c.client_membership_id, cards.c.user_id
@@ -141,7 +150,7 @@ def create_payment(engine: Engine, data: PaymentCreate) -> dict:
         if card is None or card.user_id != data.user_id:
             raise HTTPException(404, "Абонемент клиента не найден")
         user = connection.execute(select(users.c.user_id).where(
-            users.c.user_id == data.user_id, users.c.role == "client"
+            users.c.user_id == data.user_id, func.lower(users.c.role) == "client"
         )).one_or_none()
         if user is None:
             raise HTTPException(404, "Клиент не найден")
@@ -155,6 +164,12 @@ def create_payment(engine: Engine, data: PaymentCreate) -> dict:
             reference=data.reference,
         ))
         payment_id = result.inserted_primary_key[0]
+        connection.execute(notifications.insert().values(
+            user_id=data.user_id, category="payment", title="Оплата подтверждена",
+            message=f"Оплата абонемента №{data.client_membership_id} подтверждена.",
+            booking_id=None, membership_request_id=None,
+            created_at=club_now(), read_at=None,
+        ))
     return {"payment_id": payment_id}
 
 

@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from fastapi import HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine, RowMapping
 from sqlalchemy.exc import IntegrityError
 
@@ -35,13 +36,61 @@ def validate_session(store: Store, fields: dict, key: int | None, changes: dict)
     required(store.get("SCHEDULE", fields["schedule_id"]))
     required(store.get("CLASS_TYPE", fields["type_id"]))
     required(store.get("TRAINER", fields["trainer_id"]))
-    required(store.get("HALL", fields["hall_id"]))
+    hall = required(store.get("HALL", fields["hall_id"]))
+    schedule_fields = {"hall_id", "start_at", "duration_min", "trainer_id", "schedule_id"}
+    if not hall.is_available and (key is None or changes.keys() & schedule_fields):
+        raise HTTPException(409, "Нельзя назначить тренировку в закрытый зал")
     if key is not None and changes.keys() - {"title", "description", "photo_url"}:
         if store.linked("CLASS_SESSION", key, active=True):
             raise HTTPException(409, "Есть записи на занятие")
     for other in store.candidates(fields, end, key):
         if other.start_at + timedelta(minutes=other.duration_min) > start:
             raise HTTPException(409, "Зал или тренер уже занят")
+
+
+def _notify_hall_clients(store: Store, hall: RowMapping) -> None:
+    engine = store.conn.engine
+    bookings = table(engine, "BOOKING")
+    sessions = table(engine, "CLASS_SESSION")
+    workflow = table(engine, "BOOKING_WORKFLOW")
+    notifications = table(engine, "NOTIFICATION")
+    session_id = func.coalesce(workflow.c.proposed_session_id, bookings.c.session_id)
+    current_time = club_now()
+    rows = store.conn.execute(select(
+        bookings.c.booking_id, bookings.c.user_id, sessions.c.title,
+        sessions.c.start_at,
+    ).select_from(
+        bookings.outerjoin(workflow, workflow.c.booking_id == bookings.c.booking_id)
+        .join(sessions, sessions.c.session_id == session_id)
+    ).where(
+        sessions.c.hall_id == hall.hall_id,
+        sessions.c.start_at > current_time,
+        func.coalesce(workflow.c.status, bookings.c.status).in_(
+            ("pending", "confirmed", "reschedule_offered"),
+        ),
+    )).mappings()
+    for row in rows:
+        status = "снова доступен" if hall.is_available else "временно закрыт"
+        reason = "" if hall.is_available else (
+            f" Причина: {hall.unavailable_reason}." if hall.unavailable_reason else ""
+        )
+        store.conn.execute(notifications.insert().values(
+            user_id=row.user_id,
+            category="schedule",
+            title="Изменение доступности зала",
+            message=(
+                f"Зал «{hall.name}» {status}.{reason} "
+                f"Занятие «{row.title}» запланировано на {row.start_at:%d.%m.%Y %H:%M}."
+            ),
+            booking_id=row.booking_id,
+            membership_request_id=None,
+            created_at=current_time,
+            read_at=None,
+            dedupe_key=(
+                f"hall:{hall.hall_id}:{int(hall.is_available)}:{row.booking_id}:"
+                f"{current_time.isoformat()}"
+            ),
+        ))
 
 
 def save(engine: Engine, name: str, changes: dict, key: int | None = None) -> RowMapping:
@@ -55,9 +104,21 @@ def save(engine: Engine, name: str, changes: dict, key: int | None = None) -> Ro
                     raise HTTPException(409, "Занятие уже началось")
                 modified = {k: v for k, v in changes.items() if old is None or old[k] != v}
                 validate_session(store, dict(old or {}) | changes, key, modified)
-            elif name == "HALL" and key and "capacity" in changes:
-                if store.hall_limit(key) > changes["capacity"]:
-                    raise HTTPException(409, "Вместимость меньше числа записей")
+            elif name == "HALL":
+                if key is not None and "capacity" in changes:
+                    if store.hall_limit(key) > changes["capacity"]:
+                        raise HTTPException(409, "Вместимость меньше числа записей")
+                available = changes.get(
+                    "is_available", old.is_available if old is not None else True,
+                )
+                reason = changes.get(
+                    "unavailable_reason",
+                    old.unavailable_reason if old is not None else None,
+                )
+                if not available and not reason:
+                    raise HTTPException(422, "Укажите причину временного закрытия зала")
+                if available and "unavailable_reason" not in changes:
+                    changes["unavailable_reason"] = None
             elif name == "TRAINER" and "user_id" in changes:
                 user_id = changes["user_id"]
                 if old is not None and old.user_id != user_id:
@@ -68,7 +129,14 @@ def save(engine: Engine, name: str, changes: dict, key: int | None = None) -> Ro
                         raise HTTPException(409, "Тренер уже существует")
             elif name == "SCHEDULE" and key is None:
                 changes["created_at"] = club_now()
-            return store.save(name, key, changes)
+            saved = store.save(name, key, changes)
+            if (
+                name == "HALL"
+                and old is not None
+                and old.is_available != saved.is_available
+            ):
+                _notify_hall_clients(store, saved)
+            return saved
     except IntegrityError:
         raise HTTPException(409, "Конфликт данных") from None
 

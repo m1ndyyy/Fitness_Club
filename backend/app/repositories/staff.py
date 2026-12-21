@@ -109,6 +109,7 @@ def client_detail(engine: Engine, user_id: int) -> tuple[RowMapping | None, list
     plans = table(engine, "MEMBERSHIP")
     bookings = table(engine, "BOOKING")
     sessions = table(engine, "CLASS_SESSION")
+    workflow = table(engine, "BOOKING_WORKFLOW")
     membership_query = select(
         cards.c.client_membership_id, cards.c.membership_id, plans.c.name,
         plans.c.price, cards.c.start_date, cards.c.end_date,
@@ -117,10 +118,21 @@ def client_detail(engine: Engine, user_id: int) -> tuple[RowMapping | None, list
         cards.c.user_id == user_id
     ).order_by(cards.c.end_date.desc(), cards.c.client_membership_id.desc())
     visits_query = select(
-        bookings.c.booking_id, sessions.c.session_id, sessions.c.title,
+        bookings.c.booking_id,
+        func.coalesce(workflow.c.proposed_session_id, bookings.c.session_id).label("session_id"),
+        sessions.c.title,
         sessions.c.start_at.label("starts_at"), bookings.c.booking_date,
-        bookings.c.status, bookings.c.attendance,
-    ).select_from(bookings.join(sessions, sessions.c.session_id == bookings.c.session_id)).where(
+        func.coalesce(workflow.c.status, bookings.c.status).label("status"),
+        bookings.c.attendance,
+    ).select_from(
+        bookings.outerjoin(workflow, workflow.c.booking_id == bookings.c.booking_id)
+        .join(
+            sessions,
+            sessions.c.session_id == func.coalesce(
+                workflow.c.proposed_session_id, bookings.c.session_id,
+            ),
+        )
+    ).where(
         bookings.c.user_id == user_id
     ).order_by(sessions.c.start_at.desc(), bookings.c.booking_id.desc())
     with engine.connect() as connection:
@@ -134,11 +146,15 @@ def trainers(engine: Engine) -> list[RowMapping]:
     trainer_table = table(engine, "TRAINER")
     sessions = table(engine, "CLASS_SESSION")
     booking = table(engine, "BOOKING")
+    workflow = table(engine, "BOOKING_WORKFLOW")
     client_counts = select(
         sessions.c.trainer_id,
         func.count(func.distinct(booking.c.user_id)).label("client_count"),
-    ).select_from(sessions.join(booking, booking.c.session_id == sessions.c.session_id)).where(
-        booking.c.status == "confirmed"
+    ).select_from(
+        sessions.join(booking, booking.c.session_id == sessions.c.session_id)
+        .outerjoin(workflow, workflow.c.booking_id == booking.c.booking_id)
+    ).where(
+        func.coalesce(workflow.c.status, booking.c.status) == "confirmed"
     ).group_by(sessions.c.trainer_id).subquery()
     statement = select(
         trainer_table.c.trainer_id, trainer_table.c.user_id, users.c.full_name,
@@ -158,17 +174,21 @@ def trainer_clients(engine: Engine, user_id: int) -> list[RowMapping]:
     trainer_table = table(engine, "TRAINER")
     sessions = table(engine, "CLASS_SESSION")
     bookings = table(engine, "BOOKING")
+    workflow = table(engine, "BOOKING_WORKFLOW")
     statement = select(
         users.c.user_id, users.c.full_name, users.c.email, users.c.phone,
         sessions.c.start_at.label("last_session"),
     ).select_from(
         users.join(bookings, bookings.c.user_id == users.c.user_id)
-        .join(sessions, sessions.c.session_id == bookings.c.session_id)
+        .outerjoin(workflow, workflow.c.booking_id == bookings.c.booking_id)
+        .join(sessions, sessions.c.session_id == func.coalesce(
+            workflow.c.proposed_session_id, bookings.c.session_id,
+        ))
         .join(trainer_table, trainer_table.c.trainer_id == sessions.c.trainer_id)
     ).where(
         trainer_table.c.user_id == user_id,
         func.lower(users.c.role) == "client",
-        bookings.c.status == "confirmed",
+        func.coalesce(workflow.c.status, bookings.c.status) == "confirmed",
     ).order_by(sessions.c.start_at.desc())
     with engine.connect() as connection:
         rows = connection.execute(statement).mappings()
@@ -190,6 +210,7 @@ def visits(
     users = table(engine, "USERS")
     bookings = table(engine, "BOOKING")
     sessions = table(engine, "CLASS_SESSION")
+    workflow = table(engine, "BOOKING_WORKFLOW")
     cards = table(engine, "CLIENT_MEMBERSHIP")
     plans = table(engine, "MEMBERSHIP")
     conditions = []
@@ -209,14 +230,20 @@ def visits(
         ))
     if booking_id is not None:
         conditions.append(bookings.c.booking_id == booking_id)
+    effective_session_id = func.coalesce(
+        workflow.c.proposed_session_id, bookings.c.session_id,
+    )
     statement = select(
         bookings.c.booking_id, users.c.user_id, users.c.full_name.label("client_name"),
-        users.c.phone.label("client_phone"), sessions.c.session_id, sessions.c.title,
-        sessions.c.start_at.label("starts_at"), bookings.c.status,
-        bookings.c.attendance, plans.c.name.label("membership_name"),
+        users.c.phone.label("client_phone"), effective_session_id.label("session_id"), sessions.c.title,
+        sessions.c.start_at.label("starts_at"),
+        func.coalesce(workflow.c.status, bookings.c.status).label("status"),
+        workflow.c.status.label("workflow_status"), bookings.c.attendance,
+        plans.c.name.label("membership_name"),
     ).select_from(
         bookings.join(users, users.c.user_id == bookings.c.user_id)
-        .join(sessions, sessions.c.session_id == bookings.c.session_id)
+        .outerjoin(workflow, workflow.c.booking_id == bookings.c.booking_id)
+        .join(sessions, sessions.c.session_id == effective_session_id)
         .join(cards, cards.c.client_membership_id == bookings.c.client_membership_id)
         .join(plans, plans.c.membership_id == cards.c.membership_id)
     ).where(*conditions)

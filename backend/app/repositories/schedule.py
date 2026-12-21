@@ -4,7 +4,7 @@ from typing import Protocol
 
 from pydantic import PositiveInt
 
-from sqlalchemy import DateTime, column, func, select, table
+from sqlalchemy import DateTime, and_, case, column, func, or_, select, table
 from sqlalchemy.engine import Engine
 
 from app.core.clock import club_zone
@@ -30,7 +30,13 @@ class ScheduleRepository(Protocol):
 sessions = table("CLASS_SESSION", column("session_id"), column("trainer_id"), column("type_id"),
                  column("hall_id"), column("start_at", DateTime), column("duration_min"),
                  column("title"), column("description"), column("photo_url"))
-booking = table("BOOKING", column("session_id"), column("status"))
+booking = table("BOOKING", column("booking_id"), column("session_id"), column("status"))
+workflow = table(
+    "BOOKING_WORKFLOW",
+    column("booking_id"),
+    column("status"),
+    column("proposed_session_id"),
+)
 
 
 class SqlSchedule:
@@ -39,14 +45,28 @@ class SqlSchedule:
 
     def _load(self, day: date | None = None, key: int | None = None) -> list[SessionRecord]:
         c = sessions.c
-        occupied = select(func.count()).select_from(booking).where(
-            booking.c.session_id == c.session_id, booking.c.status != "cancelled"
+        occupied = select(func.count()).select_from(
+            booking.outerjoin(workflow, workflow.c.booking_id == booking.c.booking_id)
+        ).where(
+            booking.c.status != "cancelled",
+            or_(
+                booking.c.session_id == c.session_id,
+                and_(
+                    workflow.c.status == "reschedule_offered",
+                    workflow.c.proposed_session_id == c.session_id,
+                ),
+            ),
         ).scalar_subquery()
         query = select(
             c.session_id.label("id"), c.start_at.label("starts_at"), c.duration_min, c.title, c.description, c.photo_url,
             c.trainer_id, c.type_id.label("class_type_id"), class_type.c.name.label("class_type"),
             users.c.full_name.label("trainer"), hall.c.name.label("hall"),
-            (hall.c.capacity - occupied).label("free_seats"),
+            case(
+                (hall.c.is_available, hall.c.capacity - occupied),
+                else_=0,
+            ).label("free_seats"),
+            hall.c.is_available.label("hall_available"),
+            hall.c.unavailable_reason.label("hall_unavailable_reason"),
         ).select_from(
             sessions.join(trainer, trainer.c.trainer_id == c.trainer_id)
             .join(users, users.c.user_id == trainer.c.user_id)

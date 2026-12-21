@@ -13,9 +13,13 @@ def auth(user: int) -> dict[str, str]:
 
 
 async def buy(client: httpx.AsyncClient, user: int = 1) -> int:
-    result = await client.post(CARDS, headers=auth(user), json={"membership_id": 1})
+    result = await client.post(
+        f"/api/v1/staff/clients/{user}/memberships",
+        headers=auth(3),
+        json={"membership_id": 1, "method": "card"},
+    )
     assert result.status_code == 201
-    data = result.json()
+    data = result.json()["membership"]
     assert data["remaining_visits"] == 2
     assert (datetime.fromisoformat(data["end_date"]) - datetime.fromisoformat(data["start_date"])).days == 9
     return data["client_membership_id"]

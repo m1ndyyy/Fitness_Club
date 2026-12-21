@@ -72,6 +72,7 @@ async def test_card(client: httpx.AsyncClient) -> None:
         "id": 2, "starts_at": "2026-12-21T10:00:00+07:00", "class_type": "Йога",
         "title": "Баланс", "duration_min": 45, "description": None, "photo_url": None,
         "trainer": "Анна", "hall": "А", "free_seats": 0,
+        "hall_available": True, "hall_unavailable_reason": None,
     }
     assert (await client.get(URL + "/99")).status_code == 404
 

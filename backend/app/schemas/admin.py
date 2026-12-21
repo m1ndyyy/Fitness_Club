@@ -24,6 +24,8 @@ class ClassType(Input):
 
 class Hall(ClassType):
     capacity: Id
+    is_available: bool = True
+    unavailable_reason: str | None = Field(default=None, max_length=500)
 
 
 class Trainer(Input):

@@ -10,7 +10,8 @@ pytestmark = pytest.mark.anyio
 ROOT = "/api/v1/"
 CASES = {
     "trainers": {"trainer_id": 7, "name": "Анна", "specialization": "Йога", "experience_years": None},
-    "halls": {"hall_id": 7, "name": "А", "capacity": 20, "description": "Первый этаж"},
+    "halls": {"hall_id": 7, "name": "А", "capacity": 20, "description": "Первый этаж",
+              "is_available": True, "unavailable_reason": None},
     "class-types": {"type_id": 7, "name": "Йога", "description": None},
     "memberships": {"membership_id": 7, "name": "Старт", "price": "1200.50",
                     "visit_count": 8, "duration_days": 30},
@@ -29,7 +30,9 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
         conn.exec_driver_sql("""
             CREATE TABLE TRAINER (trainer_id INT, user_id INT, specialization TEXT, experience_years INT)
         """)
-        conn.exec_driver_sql("CREATE TABLE HALL (hall_id INT, name TEXT, capacity INT, description TEXT)")
+        conn.exec_driver_sql("""CREATE TABLE HALL (
+            hall_id INT, name TEXT, capacity INT, description TEXT,
+            is_available BOOLEAN NOT NULL DEFAULT 1, unavailable_reason TEXT)""")
         conn.exec_driver_sql("CREATE TABLE CLASS_TYPE (type_id INT, name TEXT, description TEXT)")
         conn.exec_driver_sql("""
             CREATE TABLE MEMBERSHIP (membership_id INT, name TEXT, price DECIMAL(10,2),
@@ -37,7 +40,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
         """)
         conn.exec_driver_sql("""INSERT INTO "USERS" VALUES (42,'Анна','123','a@test.ru','private')""")
         conn.exec_driver_sql("INSERT INTO TRAINER VALUES (7,42,'Йога',NULL)")
-        conn.exec_driver_sql("INSERT INTO HALL VALUES (7,'А',20,'Первый этаж')")
+        conn.exec_driver_sql("INSERT INTO HALL (hall_id, name, capacity, description) VALUES (7,'А',20,'Первый этаж')")
         conn.exec_driver_sql("INSERT INTO CLASS_TYPE VALUES (7,'Йога',NULL)")
         conn.exec_driver_sql("INSERT INTO MEMBERSHIP VALUES (7,'Старт',1200.50,8,30)")
     monkeypatch.setattr("app.api.routes.catalog.get_engine", lambda: engine)
@@ -61,7 +64,7 @@ async def test_catalog(client: httpx.AsyncClient, database: Engine, path: str) -
 
 async def test_page_order(client: httpx.AsyncClient, database: Engine) -> None:
     with database.begin() as conn:
-        conn.exec_driver_sql("INSERT INTO HALL VALUES (1,'Б',10,NULL),(3,'А',15,NULL)")
+        conn.exec_driver_sql("INSERT INTO HALL (hall_id, name, capacity, description) VALUES (1,'Б',10,NULL),(3,'А',15,NULL)")
     for offset, expected in enumerate([3, 7, 1]):
         result = await client.get(ROOT + "halls", params={"limit": 1, "offset": offset})
         assert [hall["hall_id"] for hall in result.json()] == [expected]

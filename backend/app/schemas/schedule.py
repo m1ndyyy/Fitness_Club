@@ -29,6 +29,8 @@ class SessionSummary(BaseModel):
     trainer: str = Field(description="Имя тренера")
     hall: str = Field(description="Название зала")
     free_seats: NonNegativeInt = Field(description="Свободные места")
+    hall_available: bool = True
+    hall_unavailable_reason: str | None = None
 
 
 class SchedulePage(BaseModel):
