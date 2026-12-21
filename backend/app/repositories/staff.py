@@ -315,6 +315,14 @@ def dashboard(engine: Engine) -> dict:
         client_count = connection.scalar(select(func.count()).select_from(users).where(
             func.lower(users.c.role) == "client"
         )) or 0
+        active_clients = connection.scalar(select(
+            func.count(func.distinct(cards.c.user_id))
+        ).where(
+            cards.c.status == "active",
+            cards.c.start_date <= today,
+            cards.c.end_date >= today,
+            cards.c.remaining_visits > 0,
+        )) or 0
         active_count = connection.scalar(select(func.count()).select_from(cards).where(
             cards.c.status == "active",
             cards.c.start_date <= today,
@@ -361,10 +369,13 @@ def dashboard(engine: Engine) -> dict:
         ).order_by(sessions.c.start_at.desc()).limit(8)).mappings())
 
     revenue_by_month = {month: Decimal("0.00") for month in month_starts}
+    revenue_this_month = Decimal("0.00")
     for payment_date, amount in revenue_rows:
         payment_month = date(payment_date.year, payment_date.month, 1)
         if payment_month in revenue_by_month:
             revenue_by_month[payment_month] += Decimal(amount)
+        if payment_month == date(today.year, today.month, 1):
+            revenue_this_month += Decimal(amount)
     attendance_by_day = {attendance_start + timedelta(days=day): 0 for day in range(14)}
     for (starts_at,) in visit_rows:
         day = starts_at.date()
@@ -372,9 +383,12 @@ def dashboard(engine: Engine) -> dict:
             attendance_by_day[day] += 1
     return {
         "clients": client_count,
+        "active_clients": active_clients,
         "active_memberships": active_count,
         "trainers": trainer_count,
         "revenue": revenue,
+        "revenue_month": revenue_this_month,
+        "visits_today": attendance_by_day[today],
         "new_clients": new_count,
         "attendance": [
             {"label": day.isoformat(), "value": count}

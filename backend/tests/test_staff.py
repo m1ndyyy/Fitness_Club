@@ -302,11 +302,46 @@ async def test_membership_sale_payment_and_dashboard(
     assert payments.json()["total"] == 1
     assert payments.json()["total_paid"] == "1200.00"
 
+    now = club_now().replace(tzinfo=None)
+    with staff_db.begin() as connection:
+        connection.exec_driver_sql("""
+            INSERT INTO PAYMENT
+                (user_id, client_membership_id, amount, payment_date, method, status)
+            VALUES (3, 1, 700, ?, 'cash', 'paid')
+        """, (now - timedelta(days=40),))
+        connection.exec_driver_sql(
+            "INSERT INTO TRAINER (user_id, specialization) VALUES (1, 'Фитнес')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO SCHEDULE (name, created_at) VALUES ('Основное', ?)",
+            (now,),
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO HALL (name, capacity) VALUES ('Зал 1', 10)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO CLASS_TYPE (name) VALUES ('Силовая')"
+        )
+        connection.exec_driver_sql("""
+            INSERT INTO CLASS_SESSION
+                (schedule_id, trainer_id, hall_id, type_id, title, start_at, duration_min)
+            VALUES (1, 1, 1, 1, 'Тренировка', ?, 60)
+        """, (now - timedelta(minutes=5),))
+        connection.exec_driver_sql("""
+            INSERT INTO BOOKING
+                (user_id, session_id, client_membership_id, booking_date,
+                 status, attendance, marked_by)
+            VALUES (3, 1, 1, ?, 'confirmed', 'attended', 1)
+        """, (now,))
+
     dashboard = await client.get("/api/v1/staff/dashboard", headers=headers(2))
     assert dashboard.status_code == 200
     assert dashboard.json()["clients"] == 1
+    assert dashboard.json()["active_clients"] == 1
     assert dashboard.json()["active_memberships"] == 1
-    assert dashboard.json()["revenue"] == "1200.00"
+    assert dashboard.json()["revenue"] == "1900.00"
+    assert dashboard.json()["revenue_month"] == "1200.00"
+    assert dashboard.json()["visits_today"] == 1
     assert len(dashboard.json()["attendance"]) == 14
     assert len(dashboard.json()["revenue_trend"]) == 6
 

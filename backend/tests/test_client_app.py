@@ -24,6 +24,8 @@ def test_client_opens_local_ui_without_api(
     assert client_app.main() == 0
 
     assert create_window.call_args.args[1] == client_app.CLIENT_UI_URL
+    assert create_window.call_args.kwargs["maximized"] is True
+    assert create_window.call_args.kwargs["background_color"] == "#F3F2ED"
     assert isinstance(
         create_window.call_args.kwargs["js_api"],
         client_app.RememberedAccountStore,
@@ -42,6 +44,8 @@ def test_local_ui_server_serves_login_shell() -> None:
             page = response.read().decode("utf-8")
         with urlopen(base_url + "/static/app.js") as response:
             script = response.read().decode("utf-8")
+        with urlopen(base_url + "/static/styles.css") as response:
+            styles = response.read().decode("utf-8")
     finally:
         server.shutdown()
         server.server_close()
@@ -51,6 +55,9 @@ def test_local_ui_server_serves_login_shell() -> None:
     assert "База данных недоступна" in script
     assert "Недавние аккаунты" in script
     assert "защищённом хранилище Windows" in script
+    assert "scrollbar-width: none" in styles
+    assert "overflow-y: auto" in styles
+    assert "html::-webkit-scrollbar" in styles
 
 
 def test_remembered_accounts_are_deduplicated_and_removed(tmp_path) -> None:

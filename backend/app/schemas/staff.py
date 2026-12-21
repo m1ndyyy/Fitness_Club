@@ -197,9 +197,12 @@ class VisitPreview(BaseModel):
 
 class DashboardData(BaseModel):
     clients: int = Field(ge=0)
+    active_clients: int = Field(ge=0)
     active_memberships: int = Field(ge=0)
     trainers: int = Field(ge=0)
     revenue: Decimal
+    revenue_month: Decimal
+    visits_today: int = Field(ge=0)
     new_clients: int = Field(ge=0)
     attendance: list[MetricPoint]
     revenue_trend: list[MetricPoint]

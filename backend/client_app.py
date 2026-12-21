@@ -251,10 +251,9 @@ def main() -> int:
         webview.create_window(
             APP_TITLE,
             CLIENT_UI_URL,
-            width=1360,
-            height=880,
+            maximized=True,
             min_size=(980, 680),
-            background_color="#111310",
+            background_color="#F3F2ED",
             js_api=RememberedAccountStore(),
         )
         webview.start()

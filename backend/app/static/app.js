@@ -12,6 +12,8 @@ const state = {
   healthTimer: null,
   serverAvailable: false,
   rememberedAccounts: [],
+  dashboardPeriod: 14,
+  clientSearch: "",
 };
 
 const REMEMBERED_ACCOUNTS_KEY = "forma.rememberedAccounts.v1";
@@ -251,7 +253,11 @@ function renderShell() {
               <div class="topbar-date">${new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</div>
             </div>
           </div>
-          <div class="topbar-right"><span class="date-pill"><span class="status-dot"></span>${escapeHtml(roleTitles[state.profile.role] || state.profile.role)}</span></div>
+          <div class="topbar-right">
+            ${["admin", "manager"].includes(state.profile.role) ? `<form class="global-search" id="global-search-form" role="search"><input id="global-client-search" name="q" class="search-field" type="search" value="${escapeHtml(state.clientSearch)}" placeholder="Найти клиента" aria-label="Найти клиента" /><button class="button button-secondary button-small" type="submit">Найти</button></form>
+            <button class="button button-secondary button-small header-shortcut" data-page="visits">Журнал посещений</button>` : ""}
+            <div class="header-profile"><span class="avatar">${escapeHtml(initialsValue)}</span><span class="header-profile-copy"><strong>${escapeHtml(state.profile.name)}</strong><small>${escapeHtml(roleTitles[state.profile.role] || state.profile.role)}</small></span></div>
+          </div>
         </header>
         <main class="main-content" id="main-content">${loading()}</main>
       </div>
@@ -540,7 +546,7 @@ function lineChart(points) {
     return `<text class="chart-label" x="${x}" y="${height - 1}" text-anchor="middle">${escapeHtml(String(point.label).slice(5))}</text>`;
   }).join("");
   const dots = coords.map(([x, y]) => `<circle class="chart-dot" cx="${x}" cy="${y}" r="3"/>`).join("");
-  return `<div class="chart-wrap"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="График посещаемости"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#c6f36b" stop-opacity=".2"/><stop offset="100%" stop-color="#c6f36b" stop-opacity="0"/></linearGradient></defs>${grids}<path class="chart-area" d="${fill}"/><path class="chart-line" d="${path}"/>${dots}${labels}</svg></div>`;
+  return `<div class="chart-wrap"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="График посещаемости"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#607c64" stop-opacity=".14"/><stop offset="100%" stop-color="#607c64" stop-opacity="0"/></linearGradient></defs>${grids}<path class="chart-area" d="${fill}"/><path class="chart-line" d="${path}"/>${dots}${labels}</svg></div>`;
 }
 
 function barChart(points, format = (value) => String(value)) {
@@ -557,35 +563,46 @@ async function dashboardPage() {
   const role = state.profile.role;
   if (role === "client") return clientDashboard();
   if (role === "trainer") return trainerDashboard();
-  const data = await api("/staff/dashboard");
+  const [data, schedule] = await Promise.all([
+    api("/staff/dashboard"),
+    api("/sessions?limit=100&offset=0"),
+  ]);
+  const now = new Date();
+  const upcomingSessions = schedule.items
+    .filter((session) => new Date(session.starts_at) >= now)
+    .sort((left, right) => new Date(left.starts_at) - new Date(right.starts_at))
+    .slice(0, 5);
+  const attendance = data.attendance.slice(-state.dashboardPeriod);
+  const periodOptions = [7, 14].map((period) =>
+    `<option value="${period}"${period === state.dashboardPeriod ? " selected" : ""}>${period} дней</option>`
+  ).join("");
   const recentClients = data.recent_clients.length
     ? data.recent_clients.map((client) => `<div class="list-row"><div class="avatar">${escapeHtml(initials(client.full_name))}</div><div class="list-main"><div class="list-title">${escapeHtml(client.full_name)}</div><div class="list-sub">${escapeHtml(client.email)}</div></div><span class="list-time">${dateTime(client.created_at)}</span></div>`).join("")
     : emptyState("Пока нет клиентов", "Добавьте первого клиента через соответствующий раздел.");
   const recentVisits = data.recent_visits.length
     ? data.recent_visits.map((visit) => `<div class="list-row"><div class="metric-icon">${icon("visits")}</div><div class="list-main"><div class="list-title">${escapeHtml(visit.client_name)} · ${escapeHtml(visit.title)}</div><div class="list-sub">${dateTime(visit.starts_at, { hour: "2-digit", minute: "2-digit" })}</div></div>${statusBadge(visit.attendance)}</div>`).join("")
     : emptyState("Нет отмеченных посещений", "После занятий отметьте присутствие на странице посещений.");
+  const sessionsMarkup = upcomingSessions.length
+    ? upcomingSessions.map((session) => `<div class="session-row"><div class="session-time"><strong>${dateTime(session.starts_at, { hour: "2-digit", minute: "2-digit" })}</strong><span>${dateTime(session.starts_at, { day: "numeric", month: "short" })}</span></div><div class="session-copy"><strong>${escapeHtml(session.title)}</strong><span>${escapeHtml(session.class_type)} · ${escapeHtml(session.trainer)}</span></div><span class="session-capacity">${session.free_seats} мест</span></div>`).join("")
+    : emptyState("Ближайших тренировок нет", "Новые занятия появятся после заполнения расписания.");
+  const todayLabel = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" }).format(now);
   return `
-    <section class="intro-banner"><div class="eyebrow">Клуб · ${new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(new Date())}</div><h2>Добро пожаловать, ${escapeHtml(state.profile.name.split(" ")[0])}</h2><p>Все ключевые показатели и события клуба — в одном месте.</p></section>
-    <div class="metrics-grid">
-      ${metric("Всего клиентов", data.clients, `<strong>+${data.new_clients}</strong> за последние 30 дней`, "clients")}
-      ${metric("Активные абонементы", data.active_memberships, "Действуют сегодня, есть посещения", "memberships")}
-      ${metric("Тренеры", data.trainers, "Профили в расписании клуба", "trainers")}
-      ${metric("Доход клуба", money(data.revenue), "Учтённые оплаченные платежи", "finance")}
+    <section class="dashboard-intro"><div><div class="eyebrow">${escapeHtml(todayLabel)}</div><h2>Добрый день, ${escapeHtml(state.profile.name.split(" ")[0])}!</h2><p>Вот что происходит в вашем клубе сегодня.</p></div><label class="period-control"><span>Посещаемость</span><select id="dashboard-period" class="select">${periodOptions}</select></label></section>
+    <div class="metrics-grid dashboard-metrics">
+      ${metric("Активные клиенты", data.active_clients, `Из ${data.clients} профилей клуба`, "clients")}
+      ${metric("Посещения сегодня", data.visits_today, "Отмечено администраторами", "visits")}
+      ${metric("Активные абонементы", data.active_memberships, "Есть посещения и срок действия", "memberships")}
+      ${metric("Выручка за месяц", money(data.revenue_month), "Оплаченные платежи", "finance")}
+    </div>
+    <div class="dashboard-grid dashboard-primary-grid">
+      <section class="panel"><div class="panel-heading"><div><h3>Посещаемость</h3><p>Фактические посещения за выбранный период</p></div></div>${lineChart(attendance)}</section>
+      <section class="panel upcoming-panel"><div class="panel-heading"><div><h3>Ближайшие тренировки</h3><p>Следующие занятия в расписании</p></div><button class="button button-link button-small" data-page="schedule">Расписание →</button></div><div class="session-list">${sessionsMarkup}</div></section>
     </div>
     <div class="dashboard-grid">
-      <section class="panel"><div class="panel-heading"><div><h3>Посещаемость</h3><p>Отмеченные тренировки за последние 14 дней</p></div><span class="panel-icon">● 14 дней</span></div>${lineChart(data.attendance)}</section>
-      <section class="panel"><div class="panel-heading"><div><h3>Доходы</h3><p>Оплаты по месяцам · последние полгода</p></div><span class="panel-icon">${money(data.revenue)}</span></div>${barChart(data.revenue_trend, money)}</section>
-    </div>
-    <div class="dashboard-grid">
+      <section class="panel"><div class="panel-heading"><div><h3>Последние посещения</h3><p>Отмеченные занятия</p></div><button class="button button-link button-small" data-page="visits">Открыть журнал →</button></div><div class="list-stack">${recentVisits}</div></section>
       <section class="panel"><div class="panel-heading"><div><h3>Новые клиенты</h3><p>Последние регистрации</p></div><button class="button button-link button-small" data-page="clients">Все клиенты →</button></div><div class="list-stack">${recentClients}</div></section>
-      <section class="panel"><div class="panel-heading"><div><h3>Последние посещения</h3><p>Завершённые занятия</p></div><button class="button button-link button-small" data-page="visits">История →</button></div><div class="list-stack">${recentVisits}</div></section>
     </div>
-    <section class="panel"><div class="panel-heading"><div><h3>Быстрые действия</h3><p>Перейдите к ежедневным задачам</p></div></div>
-      <div class="quick-grid">${[
-        ["clients", "Добавить клиента", "clients"], ["schedule", "Открыть расписание", "schedule"],
-        ["visits", "Отметить посещение", "visits"], ["finance", "Проверить платежи", "finance"],
-      ].map(([page, label, name]) => `<button class="quick-link" data-page="${page}"><span class="metric-icon">${icon(name)}</span><span>${label}</span></button>`).join("")}</div>
-    </section>`;
+    <div class="dashboard-footer-note">${data.trainers} тренеров в команде · Доход за всё время: ${money(data.revenue)}</div>`;
 }
 
 async function clientDashboard() {
@@ -619,11 +636,11 @@ function clientBookingRows(rows) {
 async function clientsPage() {
   if (state.profile.role === "trainer") return trainerClientsPage();
   if (state.profile.role === "client") return clientDashboard();
-  const q = document.getElementById("client-search")?.value || "";
+  const q = document.getElementById("client-search")?.value ?? state.clientSearch;
   const data = await api(`/staff/clients?limit=50&offset=0${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const tools = `<input id="client-search" class="search-field" type="search" placeholder="Имя, телефон или email" value="${escapeHtml(q)}" /> <button class="button button-primary" data-action="new-client">${icon("plus")} Добавить клиента</button>`;
   const rows = data.items.map((client) => `<tr>
-    <td><button class="client-link" data-action="client-detail" data-id="${client.user_id}"><span class="table-primary">${escapeHtml(client.full_name)}</span></button><div class="table-secondary">#${client.user_id} · ${escapeHtml(client.login)}</div></td>
+    <td><div class="person-cell"><div class="avatar">${escapeHtml(initials(client.full_name))}</div><div><button class="client-link" data-action="client-detail" data-id="${client.user_id}"><span class="table-primary">${escapeHtml(client.full_name)}</span></button><div class="table-secondary">#${client.user_id} · ${escapeHtml(client.login)}</div></div></div></td>
     <td>${escapeHtml(client.email)}<div class="table-secondary">${escapeHtml(client.phone)}</div></td>
     <td>${client.active_memberships ? `<span class="badge badge-active">${client.active_memberships} активных</span>` : '<span class="table-secondary">Нет активных</span>'}</td>
     <td>${dateLong(client.created_at)}</td>
@@ -675,7 +692,7 @@ async function trainersPage() {
   const canEdit = state.profile.role === "admin";
   const tools = canEdit ? `<button class="button button-primary" data-action="new-trainer">${icon("plus")} Добавить тренера</button>` : "";
   const rows = trainers.map((trainer) => `<tr>
-    <td><div class="table-primary">${escapeHtml(trainer.full_name)}</div><div class="table-secondary">${trainer.experience_years ?? "—"} лет опыта</div></td>
+    <td><div class="person-cell"><div class="avatar trainer-avatar">${escapeHtml(initials(trainer.full_name))}</div><div><div class="table-primary">${escapeHtml(trainer.full_name)}</div><div class="table-secondary">${trainer.experience_years == null ? "Стаж не указан" : `${trainer.experience_years} лет опыта`}</div></div></div></td>
     <td>${escapeHtml(trainer.specialization)}</td><td>${escapeHtml(trainer.email)}<div class="table-secondary">${escapeHtml(trainer.phone)}</div></td>
     <td>${trainer.client_count}</td><td>${canEdit ? `<button class="button button-secondary button-small" data-action="edit-trainer" data-id="${trainer.trainer_id}" data-user="${trainer.user_id}" data-specialization="${escapeHtml(trainer.specialization)}" data-experience="${trainer.experience_years ?? ""}">Изменить</button>` : "—"}</td>
   </tr>`).join("");
@@ -1084,6 +1101,9 @@ async function handleAction(button) {
     renderLogin("Вы вышли из системы.");
   } else if (action === "reload-page") {
     renderPage();
+  } else if (action === "dashboard-period") {
+    state.dashboardPeriod = Number(button.dataset.period) === 7 ? 7 : 14;
+    await renderPage();
   } else if (action === "new-client") {
     openClientModal();
   } else if (action === "client-detail") {
@@ -1241,8 +1261,16 @@ document.addEventListener("click", async (event) => {
 
 document.addEventListener("input", (event) => {
   if (event.target.id === "client-search") {
+    state.clientSearch = event.target.value;
     window.clearTimeout(state.searchTimer);
     state.searchTimer = window.setTimeout(() => renderPage(), 260);
+  }
+});
+
+document.addEventListener("change", (event) => {
+  if (event.target.id === "dashboard-period") {
+    state.dashboardPeriod = Number(event.target.value) === 7 ? 7 : 14;
+    renderPage();
   }
 });
 
@@ -1250,6 +1278,11 @@ document.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
   try {
+    if (form.id === "global-search-form") {
+      state.clientSearch = form.elements.q.value.trim();
+      navigate("clients");
+      return;
+    }
     if (form.id === "login-form") {
       const errorBox = document.getElementById("login-error");
       const button = form.querySelector("button[type=submit]");
