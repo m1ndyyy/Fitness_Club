@@ -7,6 +7,8 @@ demo-accounts.json
 *.sqlite3
 *.sqlite
 *.db
+.user-data/
+remembered-accounts*.json
 build/
 dist/
 *.spec

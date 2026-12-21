@@ -143,6 +143,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .field { display: grid; gap: 7px; }
 .field-label { color: #c0c5ba; font-size: 11px; font-weight: 600; }
 .field-hint { color: var(--muted); font-size: 10px; }
+.remembered-accounts { display: grid; gap: 7px; }
+.remembered-accounts-label { color: var(--muted); font-size: 10px; }
+.remembered-account-list { display: grid; gap: 5px; }
+.remembered-account { display: flex; min-width: 0; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-raised); }
+.remembered-account-email { min-width: 0; flex: 1; overflow: hidden; padding: 8px 10px; border: 0; color: var(--text); background: transparent; cursor: pointer; font-size: 11px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.remembered-account-email:hover { color: var(--lime); }
+.remembered-account-remove { width: 31px; height: 31px; border: 0; color: var(--muted); background: transparent; cursor: pointer; font-size: 17px; }
+.remembered-account-remove:hover { color: var(--red); }
+.remember-password { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.remember-password[hidden] { display: none; }
+.remember-password input { margin: 1px 0 0; accent-color: var(--lime); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .field-wide { grid-column: 1 / -1; }
 .filter-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }

@@ -11,7 +11,11 @@ const state = {
   searchTimer: null,
   healthTimer: null,
   serverAvailable: false,
+  rememberedAccounts: [],
 };
+
+const REMEMBERED_ACCOUNTS_KEY = "forma.rememberedAccounts.v1";
+const MAX_REMEMBERED_ACCOUNTS = 20;
 
 const pageTitles = {
   dashboard: "Главная",
@@ -288,15 +292,110 @@ function renderLogin(message = "", mode = "login") {
             <label class="field"><span class="field-label">Телефон</span><input class="input" name="phone" type="tel" autocomplete="tel" placeholder="+7 900 000-00-00" required minlength="3" maxlength="30" /></label>
           ` : ""}
           <label class="field"><span class="field-label">Электронная почта</span><input class="input" name="email" type="email" autocomplete="username" placeholder="name@club.ru" required maxlength="150" /></label>
+          <div id="remembered-accounts" class="remembered-accounts" aria-label="Недавно использованные аккаунты"></div>
           <label class="field"><span class="field-label">Пароль</span><input class="input" name="password" type="password" autocomplete="${registering ? "new-password" : "current-password"}" placeholder="${registering ? "Не менее 10 символов" : "Введите пароль"}" required minlength="${registering ? "10" : "1"}" maxlength="128" /></label>
+          <label id="remember-password-option" class="remember-password"${getAccountStore() ? "" : " hidden"}><input name="remember_password" type="checkbox" checked /> Запомнить пароль в защищённом хранилище Windows</label>
           ${registering ? '<label class="field"><span class="field-label">Повторите пароль</span><input class="input" name="password_confirm" type="password" autocomplete="new-password" placeholder="Введите пароль ещё раз" required minlength="10" maxlength="128" /></label>' : ""}
           <button class="button button-primary" type="submit" disabled>${submitText}</button>
           <button class="auth-switch" type="button" data-auth-mode="${registering ? "login" : "register"}">${registering ? "Уже есть аккаунт? Войти" : "Новый клиент? Создать аккаунт"}</button>
         </form>
       </section>
     </main>`;
+  void refreshRememberedAccounts();
   monitorApiStatus();
 }
+
+function getAccountStore() {
+  return window.pywebview?.api || null;
+}
+
+function readBrowserAccounts() {
+  const contents = window.localStorage.getItem(REMEMBERED_ACCOUNTS_KEY);
+  if (!contents) return [];
+  const accounts = JSON.parse(contents);
+  if (!Array.isArray(accounts)) {
+    throw new Error("Локальный список аккаунтов имеет неверный формат.");
+  }
+  return accounts.filter((email) => typeof email === "string").slice(0, MAX_REMEMBERED_ACCOUNTS);
+}
+
+async function loadRememberedAccounts() {
+  const store = getAccountStore();
+  return store ? store.get_accounts() : readBrowserAccounts();
+}
+
+async function saveRememberedAccount(email) {
+  const store = getAccountStore();
+  if (store) return store.remember_account(email);
+  const normalizedEmail = email.trim();
+  const accounts = readBrowserAccounts().filter(
+    (account) => account.toLowerCase() !== normalizedEmail.toLowerCase(),
+  );
+  accounts.unshift(normalizedEmail);
+  const limitedAccounts = accounts.slice(0, MAX_REMEMBERED_ACCOUNTS);
+  window.localStorage.setItem(REMEMBERED_ACCOUNTS_KEY, JSON.stringify(limitedAccounts));
+  return limitedAccounts;
+}
+
+async function saveRememberedCredentials(email, password, rememberPassword) {
+  const store = getAccountStore();
+  if (store && rememberPassword) {
+    return store.remember_credentials(email, password);
+  }
+  const accounts = await saveRememberedAccount(email);
+  if (store) {
+    await store.forget_password(email);
+    return accounts;
+  }
+  if (rememberPassword) {
+    toast("Пароли можно сохранять только в desktop-приложении Windows.", "error");
+  }
+  return accounts;
+}
+
+async function deleteRememberedAccount(email) {
+  const store = getAccountStore();
+  if (store) return store.remove_account(email);
+  const accounts = readBrowserAccounts().filter(
+    (account) => account.toLowerCase() !== email.toLowerCase(),
+  );
+  window.localStorage.setItem(REMEMBERED_ACCOUNTS_KEY, JSON.stringify(accounts));
+  return accounts;
+}
+
+function renderRememberedAccounts() {
+  const container = document.getElementById("remembered-accounts");
+  if (!container) return;
+  if (!state.rememberedAccounts.length) {
+    container.innerHTML = "";
+    return;
+  }
+  container.innerHTML = `
+    <span class="remembered-accounts-label">Недавние аккаунты</span>
+    <div class="remembered-account-list">
+      ${state.rememberedAccounts.map((email) => `
+        <div class="remembered-account">
+          <button class="remembered-account-email" type="button" data-account-email="${escapeHtml(email)}">${escapeHtml(email)}</button>
+          <button class="remembered-account-remove" type="button" data-remove-account="${escapeHtml(email)}" aria-label="Убрать ${escapeHtml(email)} из списка">×</button>
+        </div>
+      `).join("")}
+    </div>`;
+}
+
+async function refreshRememberedAccounts() {
+  try {
+    state.rememberedAccounts = await loadRememberedAccounts();
+    renderRememberedAccounts();
+  } catch (error) {
+    toast(error.message || "Не удалось загрузить список аккаунтов.", "error");
+  }
+}
+
+window.addEventListener("pywebviewready", () => {
+  const option = document.getElementById("remember-password-option");
+  if (option) option.hidden = !getAccountStore();
+  void refreshRememberedAccounts();
+});
 
 function setApiStatus(connected) {
   const container = document.getElementById("api-status");
@@ -1083,6 +1182,37 @@ async function handleAction(button) {
 }
 
 document.addEventListener("click", async (event) => {
+  const removeAccountButton = event.target.closest("[data-remove-account]");
+  if (removeAccountButton) {
+    try {
+      state.rememberedAccounts = await deleteRememberedAccount(
+        removeAccountButton.dataset.removeAccount,
+      );
+      renderRememberedAccounts();
+    } catch (error) {
+      toast(error.message || "Не удалось удалить аккаунт.", "error");
+    }
+    return;
+  }
+  const accountButton = event.target.closest("[data-account-email]");
+  if (accountButton) {
+    const emailInput = document.querySelector("#login-form [name=email]");
+    if (emailInput) {
+      const email = accountButton.dataset.accountEmail;
+      emailInput.value = email;
+      const passwordInput = document.querySelector("#login-form [name=password]");
+      if (passwordInput && getAccountStore()) {
+        try {
+          passwordInput.value = await getAccountStore().get_password(email) || "";
+        } catch (error) {
+          toast(error.message || "Не удалось получить сохранённый пароль.", "error");
+          passwordInput.value = "";
+        }
+      }
+      passwordInput?.focus();
+    }
+    return;
+  }
   const authModeButton = event.target.closest("[data-auth-mode]");
   if (authModeButton) {
     renderLogin("", authModeButton.dataset.authMode);
@@ -1126,9 +1256,24 @@ document.addEventListener("submit", async (event) => {
       button.disabled = true;
       button.textContent = "Проверяем доступ…";
       if (errorBox) errorBox.style.display = "none";
-      const result = await api("/auth/login", { method: "POST", body: readForm(form), auth: false });
+      const values = readForm(form);
+      const rememberPassword = form.elements.remember_password?.checked ?? false;
+      const result = await api("/auth/login", {
+        method: "POST",
+        body: { email: values.email, password: values.password },
+        auth: false,
+      });
       state.token = result.access_token;
       state.profile = await api("/me");
+      try {
+        state.rememberedAccounts = await saveRememberedCredentials(
+          values.email,
+          values.password,
+          rememberPassword,
+        );
+      } catch (error) {
+        toast(error.message || "Не удалось сохранить данные аккаунта на этом устройстве.", "error");
+      }
       navigate("dashboard");
       return;
     }
@@ -1136,6 +1281,7 @@ document.addEventListener("submit", async (event) => {
       const values = readForm(form);
       const errorBox = document.getElementById("login-error");
       const button = form.querySelector("button[type=submit]");
+      const rememberPassword = form.elements.remember_password?.checked ?? false;
       if (values.password !== values.password_confirm) {
         if (errorBox) {
           errorBox.textContent = "Пароли не совпадают.";
@@ -1158,6 +1304,15 @@ document.addEventListener("submit", async (event) => {
       });
       state.token = result.access_token;
       state.profile = await api("/me");
+      try {
+        state.rememberedAccounts = await saveRememberedCredentials(
+          values.email,
+          values.password,
+          rememberPassword,
+        );
+      } catch (error) {
+        toast(error.message || "Не удалось сохранить данные аккаунта на этом устройстве.", "error");
+      }
       navigate("dashboard");
       return;
     }

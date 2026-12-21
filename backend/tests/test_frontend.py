@@ -86,4 +86,8 @@ async def test_management_ui_is_served_by_backend(client: httpx.AsyncClient) -> 
     assert "/ready" in script.text
     assert "База данных недоступна. Вход будет доступен после её запуска." in script.text
     assert "Сервер остановлен" in script.text
+    assert "Недавние аккаунты" in script.text
+    assert "remember_password" in script.text
+    assert "remember_credentials" in script.text
+    assert "remembered-accounts.json" not in script.text
     assert "--lime" in style.text

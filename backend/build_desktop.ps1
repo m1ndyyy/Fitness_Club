@@ -24,6 +24,7 @@ try {
         --collect-all webview `
         --collect-all pythonnet `
         --collect-all clr_loader `
+        --collect-all keyring `
         --distpath dist `
         --workpath build\pyinstaller-desktop `
         client_app.py
