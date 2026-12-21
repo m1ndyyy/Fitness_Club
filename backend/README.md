@@ -1,6 +1,7 @@
 # Fitness Club API
 
-Система фитнес-клуба на Python 3.12+ и FastAPI. API использует SQLAlchemy 2.0 и существующую схему SQL Server.
+Система фитнес-клуба на Python 3.12+ и FastAPI. API использует SQLAlchemy 2.0;
+для локального запуска по умолчанию используется SQLite, также поддерживается SQL Server.
 Frontend находится в `app/static` и обслуживается тем же процессом. [Подключение frontend](docs/frontend.md).
 
 ## Установка в Windows PowerShell
@@ -10,7 +11,7 @@ Frontend находится в `app/static` и обслуживается тем
 
 ```powershell
 Set-Location .\backend
-py -3.14 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
 if (-not (Test-Path .env)) {
     .\.venv\Scripts\python.exe -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(48))" | Set-Content .env -Encoding ascii
@@ -19,8 +20,9 @@ if (-not (Test-Path .env)) {
 
 ## Настройка
 
-Примеры параметров находятся в `.env.example`. Добавляйте настройки в локальный
-`.env`. Переменные окружения имеют приоритет.
+Примеры параметров находятся в `.env.example`. `Start_Server.bat` создаёт локальный
+`backend\.env` с секретным ключом и SQLite URL, а затем инициализирует `fitness_club.sqlite3`.
+Существующий `.env` с другой базой не перезаписывается. Переменные окружения имеют приоритет.
 
 | Параметр | Назначение | По умолчанию |
 | --- | --- | --- |
@@ -28,11 +30,12 @@ if (-not (Test-Path .env)) {
 | CORS_ORIGINS | JSON-массив адресов frontend | localhost и 127.0.0.1 на 5173 и 3000 |
 | CLUB_UTC_OFFSET_MINUTES | Смещение времени клуба от UTC | 420 |
 | DEBUG | Режим отладки | false |
-| DATABASE_URL | SQLAlchemy URL существующей БД | не задан |
-| SECRET_KEY | Случайный ключ подписи JWT от 32 символов | обязателен |
+| DATABASE_URL | SQLAlchemy URL базы данных | SQLite создаётся автоматически |
+| SECRET_KEY | Случайный ключ подписи JWT от 32 символов | генерируется при первом запуске |
 | ACCESS_TOKEN_EXPIRE_MINUTES | Срок действия JWT в минутах | 30 |
 
-Не публикуйте ключ и файл `.env`. Токены подписываются HS256 и содержат
+Не публикуйте ключ и файл `.env`. SQLite-файл и его секреты не добавляются в Git.
+Токены подписываются HS256 и содержат
 идентификатор пользователя `sub`, время выпуска `iat` и срок действия `exp`.
 Для SQL Server задайте `mssql+pyodbc` URL с установленным ODBC Driver 17/18 и Windows-аутентификацией.
 Пример строки подключения и порядок импорта Excel приведены ниже.
@@ -52,24 +55,24 @@ Set-Location .\backend
 `backend\dist\FORMA-Desktop\FORMA-Desktop.exe`, API
 `backend\dist\FORMA-API\FORMA-API.exe` и панель
 `backend\dist\FORMA-Server-Control-Next\FORMA-Server-Control-Next.exe`. Ярлык
-**FORMA Fitness Club** открывает только клиент; **FORMA Server Control** и
-`Start_Server.bat` открывают панель сервисов.
-Настройки базы берутся из `backend\.env`; не публикуйте этот файл и не удаляйте его.
-На компьютере также должны быть установлены WebView2 Runtime, SQL Server и ODBC Driver 18.
-Сборка не упаковывает базу данных.
+**FORMA Fitness Club** открывает только клиент. Для SQLite-запуска используйте
+`Start_Server.bat` и `Start_Fitness_Club.bat`; настройки базы берутся из `backend\.env`.
+Не публикуйте этот файл и не удаляйте его. На компьютере должен быть установлен WebView2
+Runtime. Сборка не упаковывает базу данных.
 API доступно только на локальном компьютере по адресу `127.0.0.1:8765`; лог записывается
 в `%LOCALAPPDATA%\FORMA\api.log`.
 
-В панели нажмите **«Запустить БД и API»**: она запустит SQL Server, дождётся его готовности и
-запустит API. Затем откройте **FORMA Fitness Club**: клиентский интерфейс запустится даже
-без сервисов, но вход и регистрация останутся заблокированы до подтверждения подключения к
-БД. Клиент повторяет проверку каждые пять секунд. Панель управляет сервисами вместе:
-**«Остановить API и БД»** сначала завершит API, затем остановит базу; отдельных кнопок
-управления БД и API нет. Закрытие панели останавливает запущенный ею API, но не меняет
-состояние службы БД. Панель запрашивает подтверждение Windows с правами администратора,
-необходимыми для управления SQL Server. По умолчанию используется служба `MSSQL$SQLEXPRESS`;
-для другой локальной службы задайте переменную среды `FORMA_SQL_SERVER_SERVICE`. Панель
-показывает фактическое состояние службы и не меняет её автозапуск Windows.
+`Start_Server.bat` создаёт пустую SQLite-схему при первом запуске и запускает API на
+`127.0.0.1:8765`; не закрывайте окно сервера, пока пользуетесь клиентом.
+`Start_Fitness_Club.bat` запускает desktop-клиент. Для входа создайте администратора:
+
+```powershell
+.\.venv\Scripts\python.exe .\bootstrap_admin.py
+```
+
+Для старого режима с SQL Server, подключения существующей базы и импорта Excel используйте
+раздел [SQL Server и Excel](#sql-server-и-excel). Не запускайте SQL Server Control для
+локальной SQLite-базы.
 
 ### Запуск веб-версии для разработки
 

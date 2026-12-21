@@ -1,21 +1,22 @@
 # Fitness Club
 
-Полная инструкция по установке, подключению SQL Server, импорту существующих Excel-данных,
-миграции схемы и первому входу находится в [backend/README.md](backend/README.md).
+Полная инструкция по запуску приложения и работе с SQL Server/Excel находится в
+[backend/README.md](backend/README.md).
 
 ## Запуск приложения на Windows
 
-Сначала подготовьте окружение из корня репозитория и установите зависимости:
+Подготовьте окружение из корня репозитория и установите зависимости:
 
 ```powershell
 Set-Location .\backend
-py -3.14 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r .\requirements-desktop.txt
 ```
 
-Для работы с исходной базой настройте установленный SQL Server и `DATABASE_URL` по
-[инструкции SQL Server и Excel](backend/README.md#sql-server-и-excel). После подключения
-создайте администратора командой `.\.venv\Scripts\python.exe .\bootstrap_admin.py`.
+Для локального запуска откройте `Start_Server.bat`: он автоматически создаст локальную
+SQLite-базу и запустит API. Затем откройте `Start_Fitness_Club.bat`. Для первой учётной
+записи администратора используйте `.\.venv\Scripts\python.exe .\bootstrap_admin.py`.
+База хранится в `backend\fitness_club.sqlite3`, а секреты — в локальном `backend\.env`.
 
 Соберите приложение, панель управления и ярлыки на рабочем столе из каталога `backend`:
 
@@ -24,16 +25,10 @@ Set-Location .\backend
 .\build_desktop.ps1
 ```
 
-Ярлык **FORMA Fitness Club** запускает клиент. Ярлык **FORMA Server Control** открывает
-отдельную панель управления SQL Server и API. Нажмите **«Запустить БД и API»** один раз,
-а затем откройте клиент; **«Остановить API и БД»** выключит их в правильном порядке.
-Клиент открывается и без сервисов, но вход блокируется до подключения к БД. В панели нет
-отдельного управления БД и API. [Start_Server.bat](Start_Server.bat) также открывает её с
-запросом UAC. По умолчанию используется
-`MSSQL$SQLEXPRESS`; другое имя задаётся переменной среды
-`FORMA_SQL_SERVER_SERVICE`. Сборка не включает базу данных; на компьютере должны быть
-установлены SQL Server Express и ODBC Driver 18. Панель показывает фактическое состояние
-службы и не меняет её автозапуск Windows.
+Ярлык **FORMA Fitness Club** запускает клиент. `Start_Server.bat` подготавливает локальную
+SQLite-базу и запускает API; оставьте открытое окно сервера работающим. `Start_Fitness_Club.bat`
+запускает клиент. SQLite не требует отдельной службы, пароля или установки SQL Server.
+Инструкция по использованию SQL Server и импорту Excel остаётся в backend README.
 
 ## Материалы проекта
 

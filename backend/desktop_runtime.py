@@ -47,8 +47,8 @@ def verify_database() -> None:
             connection.execute(text("SELECT 1"))
     except (ImportError, SQLAlchemyError) as error:
         raise RuntimeError(
-            "Не удалось подключиться к SQL Server. Проверьте, что SQL Server Express "
-            "запущен, а ODBC Driver 18 и backend\\.env настроены."
+            "Не удалось подключиться к базе данных. Проверьте настройки "
+            "backend\\.env и доступность базы."
         ) from error
 
 

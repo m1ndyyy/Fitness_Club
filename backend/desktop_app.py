@@ -17,7 +17,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.check:
         if not api_is_available():
-            print("API недоступно. Запустите БД и API через FORMA Server Control.", file=sys.stderr)
+            print("API недоступно. Сначала запустите Start_Server.bat.", file=sys.stderr)
             return 1
         print("OK: отдельное API FORMA доступно.")
         return 0

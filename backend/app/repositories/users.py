@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from sqlalchemy import Integer, column, create_engine, func, select, table
+from sqlalchemy import Integer, column, create_engine, event, func, select, table
 from sqlalchemy.engine import Engine
 
 from app.core.config import settings
@@ -16,7 +16,12 @@ users = table(
 def get_engine() -> Engine | None:
     if not settings.database_url:
         return None
-    return create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
+    engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
+    if engine.dialect.name == "sqlite":
+        @event.listens_for(engine, "connect")
+        def enable_foreign_keys(connection, _record) -> None:
+            connection.execute("PRAGMA foreign_keys = ON")
+    return engine
 
 
 class UserRepository:
