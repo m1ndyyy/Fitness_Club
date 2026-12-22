@@ -26,42 +26,33 @@ def _read_env_value(contents: str, name: str) -> str | None:
     return value
 
 
+
 def ensure_local_environment(backend_dir: Path = BACKEND_DIR) -> None:
     env_file = backend_dir / ".env"
     contents = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
-    database_url = _read_env_value(contents, "DATABASE_URL")
-    if database_url and database_url != SQLITE_URL:
-        raise RuntimeError(
-            f"{env_file} использует другую базу. "
-            "Сохраните существующие настройки и задайте DATABASE_URL="
-            f"{SQLITE_URL} вручную, если хотите переключиться на локальную SQLite."
-        )
 
-    process_database_url = os.environ.get("DATABASE_URL")
-    if process_database_url and process_database_url != SQLITE_URL:
-        raise RuntimeError(
-            "В переменной окружения DATABASE_URL задана другая база. "
-            f"Удалите её из текущей консоли или задайте {SQLITE_URL}."
-        )
+  
+    lines = [
+        line for line in contents.splitlines()
+        if not line.strip().startswith("DATABASE_URL=")
+    ]
+
+    lines.append(f"DATABASE_URL={SQLITE_URL}")
 
     secret_key = _read_env_value(contents, "SECRET_KEY")
-    process_secret_key = os.environ.get("SECRET_KEY")
-    if secret_key and len(secret_key) < 32:
-        raise RuntimeError(f"В {env_file} SECRET_KEY должен содержать не менее 32 символов.")
-    if process_secret_key and len(process_secret_key) < 32:
-        raise RuntimeError("Переменная окружения SECRET_KEY должна содержать не менее 32 символов.")
 
-    additions: list[str] = []
-    if not database_url:
-        additions.append(f"DATABASE_URL={SQLITE_URL}")
-    if not secret_key and not process_secret_key:
-        additions.append(f"SECRET_KEY={secrets.token_urlsafe(48)}")
+    if not secret_key or len(secret_key) < 32:
+        secret_key = secrets.token_urlsafe(48)
+        lines = [
+            line for line in lines
+            if not line.strip().startswith("SECRET_KEY=")
+        ]
+        lines.append(f"SECRET_KEY={secret_key}")
 
-    if additions:
-        if contents and not contents.endswith(("\n", "\r")):
-            contents += "\n"
-        contents += "\n".join(additions) + "\n"
-        env_file.write_text(contents, encoding="utf-8")
+    env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    os.environ["DATABASE_URL"] = SQLITE_URL
+    os.environ["SECRET_KEY"] = secret_key
 
 
 def initialize_database(
