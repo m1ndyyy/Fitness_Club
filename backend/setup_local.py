@@ -10,7 +10,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent
 DATABASE_FILE = BACKEND_DIR / "fitness_club.sqlite3"
 ENV_FILE = BACKEND_DIR / ".env"
-SCHEMA_FILE = BACKEND_DIR / "sqlite_schema.sql"
+SCHEMA_FILE = BACKEND_DIR.parent / "database" / "schema.sql"
 SQLITE_URL = "sqlite:///./fitness_club.sqlite3"
 
 

@@ -224,7 +224,10 @@ def start_frontend_server(
     bundle_directory = Path(
         getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)
     )
-    static_directory = bundle_directory / "app" / "static"
+    static_directory = (
+        bundle_directory / "frontend" if hasattr(sys, "_MEIPASS")
+        else bundle_directory.parent / "frontend"
+    )
     if not (static_directory / "index.html").is_file():
         raise FileNotFoundError(f"Не найдены файлы интерфейса: {static_directory}")
 

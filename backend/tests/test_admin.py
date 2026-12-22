@@ -143,7 +143,7 @@ async def test_closing_hall_blocks_booking_and_notifies_reserved_clients(
     session_id = created_session.json()["session_id"]
     card_id = await buy(client)
     request = await client.post(
-        "/api/v1/me/booking-requests", headers=auth(1),
+        "/api/v1/me/bookings", headers=auth(1),
         json={"session_id": session_id, "client_membership_id": card_id},
     )
     assert request.status_code == 201
@@ -161,7 +161,7 @@ async def test_closing_hall_blocks_booking_and_notifies_reserved_clients(
 
     another_card = await buy(client, user=2)
     rejected = await client.post(
-        "/api/v1/me/booking-requests", headers=auth(2),
+        "/api/v1/me/bookings", headers=auth(2),
         json={"session_id": session_id, "client_membership_id": another_card},
     )
     assert rejected.status_code == 409

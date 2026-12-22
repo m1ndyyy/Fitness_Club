@@ -20,7 +20,7 @@ try {
         --windowed `
         --onedir `
         --name FORMA-Desktop `
-        --add-data "app\static;app\static" `
+        --add-data "..\frontend;frontend" `
         --collect-all webview `
         --collect-all pythonnet `
         --collect-all clr_loader `
@@ -43,7 +43,7 @@ try {
         --windowed `
         --onedir `
         --name FORMA-API `
-        --add-data "app\static;app\static" `
+        --add-data "..\frontend;frontend" `
         --hidden-import sqlalchemy.dialects.mssql.pyodbc `
         --hidden-import pyodbc `
         --distpath dist `

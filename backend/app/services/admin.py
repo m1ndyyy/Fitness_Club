@@ -161,3 +161,25 @@ def reserve(engine: Engine, data: AdminReservation) -> ManagerBooking:
     request = Reservation(session_id=data.session_id, client_membership_id=data.client_membership_id)
     result = bookings.reserve(engine, data.user_id, request)
     return ManagerBooking(user_id=data.user_id, **result.model_dump())
+
+
+def remove_booking(engine: Engine, key: int) -> None:
+    """Удаляет запись с зависимыми строками; за предстоящее занятие возвращает посещение."""
+    from datetime import datetime
+    from sqlalchemy import text
+    from app.core.clock import club_now
+    args = {"id": key}
+    with engine.begin() as conn:
+        row = conn.execute(text(
+            "SELECT b.client_membership_id AS card, b.status, b.attendance, s.start_at "
+            "FROM BOOKING b JOIN CLASS_SESSION s ON s.session_id = b.session_id "
+            "WHERE b.booking_id = :id"), args).mappings().one_or_none()
+        if row is None:
+            raise HTTPException(404, "Запись не найдена")
+        start = datetime.fromisoformat(str(row["start_at"])).replace(tzinfo=None)
+        if (row["status"] == "confirmed" and row["attendance"] == "pending"
+                and start > club_now().replace(tzinfo=None)):
+            conn.execute(text("UPDATE CLIENT_MEMBERSHIP SET remaining_visits = remaining_visits + 1 "
+                              "WHERE client_membership_id = :card"), {"card": row["card"]})
+        for name in ("REVIEW", "BOOKING_HISTORY", "NOTIFICATION", "BOOKING_WORKFLOW", "BOOKING"):
+            conn.execute(text(f"DELETE FROM {name} WHERE booking_id = :id"), args)

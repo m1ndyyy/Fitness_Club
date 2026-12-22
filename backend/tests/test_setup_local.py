@@ -7,7 +7,7 @@ import app.repositories.users as users_repository
 from setup_local import ensure_local_environment, initialize_database
 
 
-SCHEMA_FILE = Path(__file__).parents[1] / "sqlite_schema.sql"
+SCHEMA_FILE = Path(__file__).parents[2] / "database" / "schema.sql"
 
 
 def test_ensure_local_environment_creates_secure_default_and_is_idempotent(

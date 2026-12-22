@@ -1,3 +1,5 @@
+from sqlalchemy import text
+from app.repositories.users import get_engine
 from collections.abc import Iterator
 from typing import Annotated
 
@@ -54,3 +56,16 @@ def get_session(session_id: PositiveInt, repository: Repository) -> SessionSumma
     if session is None:
         raise HTTPException(404, "Занятие не найдено")
     return session
+
+
+@router.get("/{session_id}/reviews", summary="Отзывы о занятии")
+def session_reviews(session_id: PositiveInt) -> list[dict]:
+    engine = get_engine()
+    if engine is None:
+        raise HTTPException(503, "Отзывы временно недоступны")
+    query = text("""SELECT u.full_name AS author, r.rating, r.comment, r.created_at
+        FROM REVIEW r JOIN BOOKING b ON b.booking_id = r.booking_id
+        JOIN USERS u ON u.user_id = b.user_id
+        WHERE b.session_id = :id ORDER BY r.created_at DESC""")
+    with engine.connect() as connection:
+        return [dict(row) for row in connection.execute(query, {"id": session_id}).mappings()]

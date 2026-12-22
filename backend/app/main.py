@@ -36,7 +36,7 @@ app.include_router(router, responses={
     422: {"model": InvalidRequest, "description": "Ошибка входных данных"},
     500: {"model": ErrorResponse, "description": "Внутренняя ошибка сервера"},
 })
-static_dir = Path(__file__).parent / "static"
+static_dir = Path(__file__).resolve().parents[2] / "frontend"
 
 
 @app.get("/", include_in_schema=False)

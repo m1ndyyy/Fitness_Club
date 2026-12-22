@@ -111,6 +111,11 @@ def reserve(data: models.AdminReservation, engine: Database) -> ManagerBooking:
     return admin.reserve(engine, data)
 
 
+@router.delete("/bookings/{booking_id}", status_code=204, summary="Удалить запись")
+def delete_reservation(booking_id: Id, engine: Database) -> None:
+    admin.remove_booking(engine, booking_id)
+
+
 @router.patch("/bookings/{booking_id}", summary="Отменить запись с возвратом посещения")
 def cancel(booking_id: Id, data: models.BookingChange, engine: Database) -> ManagerBooking:
     current = reservation(booking_id, engine)

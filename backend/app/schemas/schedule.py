@@ -11,7 +11,8 @@ class ScheduleQuery(BaseModel):
     q: str | None = Field(None, min_length=1, description="Поиск по названию или типу занятия")
     trainer_id: PositiveInt | None = Field(None, description="Идентификатор тренера")
     class_type_id: PositiveInt | None = Field(None, description="Идентификатор типа занятия")
-    sort: Literal["starts_at", "-starts_at"] = Field(
+    hall_id: PositiveInt | None = Field(None, description="Идентификатор зала")
+    sort: Literal["starts_at", "-starts_at", "title"] = Field(
         "starts_at", description="Порядок по времени начала, минус означает убывание"
     )
     limit: int = Field(20, ge=1, le=100, description="Размер страницы")
@@ -28,6 +29,7 @@ class SessionSummary(BaseModel):
     class_type: str = Field(description="Тип занятия")
     trainer: str = Field(description="Имя тренера")
     hall: str = Field(description="Название зала")
+    capacity: int | None = None
     free_seats: NonNegativeInt = Field(description="Свободные места")
     hall_available: bool = True
     hall_unavailable_reason: str | None = None

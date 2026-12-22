@@ -15,6 +15,7 @@ from app.schemas.schedule import SessionSummary
 class SessionRecord(SessionSummary):
     trainer_id: PositiveInt
     class_type_id: PositiveInt
+    hall_id: PositiveInt | None = None
 
 
 class ScheduleRepository(Protocol):
@@ -59,7 +60,7 @@ class SqlSchedule:
         ).scalar_subquery()
         query = select(
             c.session_id.label("id"), c.start_at.label("starts_at"), c.duration_min, c.title, c.description, c.photo_url,
-            c.trainer_id, c.type_id.label("class_type_id"), class_type.c.name.label("class_type"),
+            c.trainer_id, c.hall_id, hall.c.capacity, c.type_id.label("class_type_id"), class_type.c.name.label("class_type"),
             users.c.full_name.label("trainer"), hall.c.name.label("hall"),
             case(
                 (hall.c.is_available, hall.c.capacity - occupied),
