@@ -2,7 +2,6 @@ import sqlite3
 import subprocess
 import sys
 import time
-from getpass import getpass
 from importlib.util import find_spec
 from pathlib import Path
 from urllib.request import urlopen
@@ -37,56 +36,12 @@ def query(sql):
 
 
 
-def set_staff_passwords():
-    staff = query(
-        "SELECT user_id, email, role "
-        "FROM USERS "
-        "WHERE role IN ('admin', 'manager') "
-        "ORDER BY role, user_id"
-    )
-
-    if not staff:
-        print("Администраторы и менеджеры в базе не найдены.")
+def ensure_staff_accounts():
+    """Создаёт администратора и менеджера при первом запуске, если их ещё нет."""
+    if query("SELECT 1 FROM USERS WHERE role IN ('admin', 'manager') LIMIT 1"):
         return
-
-    from pwdlib import PasswordHash
-    from pwdlib.hashers.argon2 import Argon2Hasher
-
-    hasher = PasswordHash((Argon2Hasher(),))
-
-    for user_id, email, role in staff:
-        print(f"\nНастройка входа: {role} — {email}")
-
-        while True:
-            password = getpass("Введите новый пароль (от 8 символов): ")
-
-            if len(password) < 8:
-                print("Пароль должен содержать минимум 8 символов.")
-                continue
-
-            confirmation = getpass("Повторите пароль: ")
-
-            if password != confirmation:
-                print("Пароли не совпадают. Попробуйте ещё раз.")
-                continue
-
-            break
-
-        password_hash = hasher.hash(password)
-
-        db = sqlite3.connect(DB)
-        try:
-            with db:
-                db.execute(
-                    "UPDATE USERS SET password_hash = ? WHERE user_id = ?",
-                    (password_hash, user_id)
-                )
-        finally:
-            db.close()
-
-        print(f"Новый пароль установлен: {email}")
-
-    print("\nПароли администратора и менеджера обновлены.")
+    print("Создаю учётные записи администратора и менеджера...")
+    run("seed_staff.py", cwd=BACKEND)
 
 
 def server_ready():
@@ -102,7 +57,7 @@ def main():
     run("setup_local.py", cwd=BACKEND)
     if not query("SELECT 1 FROM CLASS_SESSION LIMIT 1"):  # импорт только в пустую базу
         run("database/import.py")
-    set_staff_passwords()
+    ensure_staff_accounts()
 
     server = None
     if not server_ready():
