@@ -43,6 +43,10 @@ def seed_staff(database: Path = DB) -> None:
         raise SystemExit(f"База не найдена: {database}. Сначала запустите start.bat")
 
     connection = sqlite3.connect(database)
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'USERS'"
+    ).fetchone():
+        raise SystemExit("В базе нет таблицы USERS. Сначала запустите start.bat")
     try:
         for account in STAFF:
             row = connection.execute(

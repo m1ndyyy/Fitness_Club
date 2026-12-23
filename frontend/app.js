@@ -1693,6 +1693,24 @@ document.addEventListener("submit", async (event) => {
         errorBox.textContent = error.message;
         errorBox.style.display = "block";
       }
+      if (form.id === "login-form" && error.status === 401) {
+        const store = getAccountStore();
+        const email = form.elements.email?.value.trim();
+        const enteredPassword = form.elements.password?.value || "";
+        if (store && email) {
+          try {
+            const savedPassword = await store.get_password(email);
+            if (savedPassword && savedPassword === enteredPassword) {
+              await store.forget_password(email);
+              if (errorBox) {
+                errorBox.textContent = `${error.message}. Сохранённый пароль удалён: введите пароль вручную.`;
+              }
+            }
+          } catch {
+            // Если хранилище недоступно, просто показываем исходную ошибку.
+          }
+        }
+      }
       const button = form.querySelector("button[type=submit]");
       button.disabled = !state.serverAvailable;
       button.textContent = form.id === "register-form" ? "Создать аккаунт →" : "Войти в систему →";

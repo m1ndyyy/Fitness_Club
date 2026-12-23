@@ -2,6 +2,9 @@
 
 ## Запуск
 Windows: дважды щёлкнуть `start.bat` (нужен Python 3.12+, при первом запуске интернет).
+## Пароли
+Администратор: igor.belov@clubfit.ru / Admin2026!
+Менеджер: elena.sokolova@clubfit.ru / Manager2026!
 
 ## Структура
 - `frontend/` — интерфейс (HTML, CSS, JS)
